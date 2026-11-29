@@ -376,6 +376,10 @@ function clearNotices(): void {
   failure.value = '';
   manualCopy.value = '';
 }
+async function shootGalleryUrl(id: string): Promise<string> {
+  const path = await linksApi.shootLink(id, data.value?.role === 'organizer');
+  return window.location.origin + path;
+}
 async function copy(group: LinkGroup) {
   let link = '';
   clearNotices();
@@ -403,8 +407,8 @@ async function copySelected(ids: string[] = selected.value, single = false) {
         const shoot = shootRows.value.find((s) => s.id === id);
         if (!shoot) continue;
         try {
-          const path = await linksApi.shootLink(id, data.value?.role === 'organizer');
-          lines.push((single ? '' : shoot.name + ' · ' + shoot.institution + ' — ') + window.location.origin + path);
+          const link = await shootGalleryUrl(id);
+          lines.push((single ? '' : shoot.name + ' · ' + shoot.institution + ' — ') + link);
         } catch (cause) {
           skipped.push(shoot.name + ' (' + linkError(cause) + ')');
         }
@@ -436,19 +440,26 @@ async function copySelected(ids: string[] = selected.value, single = false) {
     copying.value = false;
   }
 }
-async function openGallery(group: LinkGroup) {
+async function openGalleryInNewTab(resolveUrl: () => Promise<string>): Promise<void> {
   const tab = window.open('', '_blank');
+  if (!tab) {
+    failure.value = 'Не удалось открыть новую вкладку. Скопируйте ссылку.';
+    return;
+  }
   try {
-    const link = await token(group);
-    if (!link) throw new Error('Ссылка появится после проверки группы.');
-    if (tab) {
-      tab.opener = null;
-      tab.location.href = url(link);
-    }
+    tab.opener = null;
+    tab.location.href = await resolveUrl();
   } catch (cause) {
-    tab?.close();
+    tab.close();
     failure.value = linkError(cause);
   }
+}
+function openGallery(group: LinkGroup): Promise<void> {
+  return openGalleryInNewTab(async () => {
+    const link = await token(group);
+    if (!link) throw new Error('Ссылка появится после проверки группы.');
+    return url(link);
+  });
 }
 const historyGroup = shallowRef<LinkGroup | null>(null);
 const historyEvents = shallowRef<LinkEvent[]>([]);
@@ -636,12 +647,28 @@ async function openHistory(group: LinkGroup) {
             @click="copySelected([row.id], true)"
           />
           <v-btn
-            v-if="commonLinks && data.role !== 'head'"
+            v-if="commonLinks"
+            v-tooltip="'Открыть галерею'"
+            icon="mdi-open-in-new"
             variant="text"
             density="compact"
-            @click="transmission = { id: row.id, name: String(row.name) }"
-            >Отметить передачу</v-btn
-          >
+            :aria-label="'Открыть общую галерею: ' + row.name"
+            @click="openGalleryInNewTab(() => shootGalleryUrl(row.id))"
+          />
+          <v-menu v-if="commonLinks && data.role !== 'head'" location="bottom end" content-class="morefoto-app mf-ui-overlay">
+            <template #activator="{ props: menuProps }">
+              <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" density="compact" :aria-label="'Действия: ' + row.name" />
+            </template>
+            <div class="links-menu">
+              <v-btn
+                variant="text"
+                block
+                prepend-icon="mdi-send-check-outline"
+                @click="transmission = { id: row.id, name: String(row.name) }"
+                >Отметить передачу</v-btn
+              >
+            </div>
+          </v-menu>
         </div>
         <div v-else class="links-actions">
           <template v-if="group(row.id).sentAt || group(row.id).openingStatus === 'scheduled'">

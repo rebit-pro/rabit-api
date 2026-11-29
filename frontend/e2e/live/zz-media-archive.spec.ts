@@ -369,6 +369,12 @@ test('ZIP учреждения: два класса, возобновление 
   await expect(page.getByRole('status').filter({ hasText: 'Скопировано ссылок: 1.' })).toBeVisible();
   const url = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(url).pathname).toMatch(/^\/g\/s\/[a-f0-9]{32}$/);
+  const galleryOpened = page.waitForEvent('popup');
+  await shootRow.getByRole('button', { name: 'Открыть общую галерею: Весна ' + tag, exact: true }).click();
+  const galleryTab = await galleryOpened;
+  await expect(galleryTab).toHaveURL(url);
+  await expect(galleryTab.getByRole('heading', { name: 'Фотографии ещё готовятся' })).toBeVisible();
+  await galleryTab.close();
   const publicApi = '/api/v1/public/galleries/shoots/' + url.split('/').pop();
   const guest = await browser.newContext();
   try {
@@ -376,7 +382,9 @@ test('ZIP учреждения: два класса, возобновление 
     await parent.goto(url);
     await expect(parent.getByRole('heading', { name: 'Фотографии ещё готовятся' })).toBeVisible();
     expect((await readLink(first)).sentAt).toBeNull();
-    await shootRow.getByRole('button', { name: 'Отметить передачу' }).click();
+    await expect(shootRow.getByRole('button', { name: 'Отметить передачу', exact: true })).toHaveCount(0);
+    await shootRow.getByRole('button', { name: 'Действия: Весна ' + tag, exact: true }).click();
+    await page.getByRole('button', { name: 'Отметить передачу', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Требует проверки');
     await expect(dialog).toContainText('Открытие по расписанию');
@@ -401,7 +409,10 @@ test('ZIP учреждения: два класса, возобновление 
     const tile = parent.getByRole('link', { name: '1А', exact: true });
     await expect(tile).toBeVisible();
     await expect(parent.getByRole('link', { name: '1Б', exact: true })).toHaveCount(0);
-    await expect.poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const cover = tile.locator('img');
+    await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(cover).toHaveCSS('aspect-ratio', '3 / 4');
+    await expect(cover).toHaveCSS('object-fit', 'contain');
     const foreignLink = await readLink(foreign);
     expect(foreignLink.sentAt).toBeTruthy();
     const otherGallery = await result(
@@ -415,6 +426,7 @@ test('ZIP учреждения: два класса, возобновление 
       expect((await parent.request.get(new URL(publicApi + '/groups/' + id + '/cover', url).href)).status()).toBe(404);
     await screenshot(parent, testInfo, 'institution-gallery-desktop');
     await parent.setViewportSize({ width: 390, height: 844 });
+    await expect(cover).toHaveCSS('object-fit', 'contain');
     await screenshot(parent, testInfo, 'institution-gallery-mobile');
     await tile.click();
     await expect(parent).toHaveURL(new URL(branch.groups[0].groupPath, url).href);
@@ -442,6 +454,12 @@ test('ZIP учреждения: два класса, возобновление 
     await parent.setViewportSize({ width: 1280, height: 800 });
     await screenshot(parent, testInfo, 'two-classes-desktop');
     await page.setViewportSize({ width: 390, height: 844 });
+    const shootCard = page.locator('article[data-row-id="' + shoot + '"]');
+    await expect(shootCard.getByRole('button', { name: 'Скопировать общую ссылку' })).toBeVisible();
+    await expect(shootCard.getByRole('button', { name: 'Открыть общую галерею: Весна ' + tag, exact: true })).toBeVisible();
+    await shootCard.getByRole('button', { name: 'Действия: Весна ' + tag, exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Отметить передачу', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect
       .poll(() =>
         page.evaluate(() => {
