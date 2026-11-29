@@ -126,13 +126,13 @@ const tiles = [
 ] as const;
 type LinkState = (typeof tiles)[number]['text'];
 const columns: UiTableColumn[] = [
-  { key: 'name', label: 'Съёмка', sortable: true, primary: true, width: '24%' },
+  { key: 'name', label: 'Съёмка', sortable: true, primary: true },
   {
     key: 'status',
     label: 'Состояние',
     sortable: true,
     mobile: true,
-    width: '19%'
+    width: '144px'
   },
   {
     key: 'sentAt',
@@ -140,7 +140,7 @@ const columns: UiTableColumn[] = [
     type: 'date',
     sortable: true,
     mobile: true,
-    width: '14%'
+    width: '112px'
   },
   {
     key: 'closesAt',
@@ -148,14 +148,14 @@ const columns: UiTableColumn[] = [
     type: 'date',
     sortable: true,
     mobile: true,
-    width: '14%'
+    width: '128px'
   },
   {
     key: 'deliveryAt',
     label: 'Доставка',
     type: 'date',
     sortable: true,
-    width: '14%'
+    width: '108px'
   }
 ];
 const stateFilter = shallowRef<LinkState | null>(null);
@@ -552,6 +552,7 @@ async function openHistory(group: LinkGroup) {
       label-key="name"
       density="compact"
       actions-width="216px"
+      wide
       :columns="columns"
       :rows="pageRows"
       :total="shootRows.length"
@@ -623,16 +624,17 @@ async function openHistory(group: LinkGroup) {
       </template>
       <template #cell-deliveryAt="{ row }">{{ byShoot.has(row.id) ? '—' : day(group(row.id).deliveryAt) }}</template>
       <template #actions="{ row }">
-        <div v-if="byShoot.has(row.id)" class="links-shoot-actions">
+        <div v-if="byShoot.has(row.id)" class="links-actions">
           <v-btn
             v-if="commonLinks"
-            variant="tonal"
+            v-tooltip="'Скопировать общую ссылку'"
+            icon="mdi-content-copy"
+            variant="text"
             density="compact"
-            color="primary"
             :disabled="copying"
+            :aria-label="'Скопировать общую ссылку: ' + row.name"
             @click="copySelected([row.id], true)"
-            >Скопировать общую ссылку</v-btn
-          >
+          />
           <v-btn
             v-if="commonLinks && data.role !== 'head'"
             variant="text"
@@ -868,11 +870,6 @@ async function openHistory(group: LinkGroup) {
   gap: 4px;
   max-width: 100%;
   text-align: start;
-}
-.links-shoot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 .links-child {
   display: inline-block;

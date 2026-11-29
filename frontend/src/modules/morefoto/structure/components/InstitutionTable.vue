@@ -33,8 +33,7 @@ const columns: UiTableColumn[] = [
     key: 'name',
     label: 'Учреждение',
     sortable: true,
-    primary: true,
-    width: '34%'
+    primary: true
   },
   {
     key: 'shoots',
@@ -42,7 +41,7 @@ const columns: UiTableColumn[] = [
     type: 'number',
     sortable: true,
     mobile: true,
-    width: '10%'
+    width: '96px'
   },
   {
     key: 'groups',
@@ -50,7 +49,7 @@ const columns: UiTableColumn[] = [
     type: 'number',
     sortable: true,
     mobile: true,
-    width: '10%'
+    width: '88px'
   },
   {
     key: 'open',
@@ -58,9 +57,9 @@ const columns: UiTableColumn[] = [
     type: 'number',
     sortable: true,
     mobile: true,
-    width: '16%'
+    width: '104px'
   },
-  { key: 'curator', label: 'Куратор', sortable: true, mobile: true }
+  { key: 'curator', label: 'Куратор', sortable: true, mobile: true, width: '15%' }
 ];
 const byId = computed(() => new Map(props.institutions.map((item) => [item.id, item])));
 const rows = computed<UiTableRow[]>(() =>
@@ -85,7 +84,7 @@ const path = (id: string) => '/cabinet/institutions/' + encodeURIComponent(id);
     title="Учреждения"
     label-key="name"
     density="compact"
-    actions-width="176px"
+    :actions-width="canReadArchive && canManage ? '204px' : '108px'"
     :columns="columns"
     :rows="rows"
     :total="total"

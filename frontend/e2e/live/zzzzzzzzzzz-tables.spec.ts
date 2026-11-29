@@ -79,8 +79,8 @@ test.afterEach(async ({ page }) => {
   expect(problems.get(page)).toEqual([]);
 });
 
-test('#92 T06 T09 T12 T13 T15: заказы — сортировка сервером, CSV и удаление неоплаченных', async ({ page, browser, baseURL }) => {
-  const buyer = 'tables-' + suffix();
+test('#92 T06 T09 T12 T13 T15: заказы — сортировка сервером, CSV и удаление неоплаченных', async ({ page, browser, baseURL }, info) => {
+  const buyer = 'tables-' + suffix() + '-' + 'long'.repeat(10);
   const cheap = await placeOrder(page, buyer, 1);
   const dear = await placeOrder(page, buyer, 2);
   let removed = false;
@@ -92,8 +92,23 @@ test('#92 T06 T09 T12 T13 T15: заказы — сортировка серве�
     });
 
     // T12: the header asks the server for the order of the whole filter; the URL keeps it through a reload.
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto('/cabinet/orders?q=' + encodeURIComponent(buyer));
     await expect(rows(page)).toHaveCount(2);
+    const cheapRow = rows(page).filter({ hasText: cheap.number });
+    const email = cheapRow.locator('[data-column="buyerEmail"]').getByText(buyer + '-1@example.test', { exact: true });
+    await expect(email).toHaveAttribute('title', buyer + '-1@example.test');
+    expect(
+      await email.evaluate((element) => element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow === 'ellipsis')
+    ).toBe(true);
+    await expect(cheapRow.getByRole('link', { name: 'Платежи заказа ' + cheap.number })).toBeInViewport({ ratio: 1 });
+    await expect(cheapRow.getByRole('button', { name: 'Удалить заказ ' + cheap.number })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath('orders-narrow-desktop.png'), fullPage: true, animations: 'disabled' });
+    await page.setViewportSize({ width: 1100, height: 1000 });
+    await expect(page.getByTestId('ui-data-table').getByRole('table')).toBeHidden();
+    await expect(cheapRow.getByRole('link', { name: 'Платежи заказа ' + cheap.number })).toBeVisible();
+    await expect(cheapRow.getByRole('button', { name: 'Удалить заказ ' + cheap.number })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 1000 });
     const sorted = page.waitForRequest(
       (r) => new URL(r.url()).pathname === '/api/v1/orders' && new URL(r.url()).searchParams.get('sort') === 'total'
     );
