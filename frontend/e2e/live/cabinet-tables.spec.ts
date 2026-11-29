@@ -203,15 +203,23 @@ test('#92 T10: две группы, съёмка и учреждение уда�
   }
 });
 
-test('#92 DEC-05: учреждение удаляется из списка учреждений', async ({ page }) => {
+test('#92 DEC-05: учреждение удаляется из списка учреждений', async ({ page }, info) => {
   const name = 'T04 ' + suffix();
   const { parent } = await institution(page, name);
   try {
+    await page.setViewportSize({ width: 1100, height: 1000 });
     await page.goto('/cabinet/institutions');
     await page.getByLabel('Поиск учреждений', { exact: true }).fill(name);
     const card = rowOf(page, name);
     await expect(card).toHaveCount(1);
-    await card.getByRole('button', { name: 'Удалить «' + name + '»', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Скачать заказанные электронные кадры: ' + name })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Архив с печатью: ' + name })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Редактировать «' + name + '»' })).toBeInViewport({ ratio: 1 });
+    const removeButton = card.getByRole('button', { name: 'Удалить «' + name + '»', exact: true });
+    await expect(removeButton).toBeInViewport({ ratio: 1 });
+    await expect(removeButton).toBeEnabled();
+    await page.screenshot({ path: info.outputPath('institutions-narrow-desktop.png'), fullPage: true, animations: 'disabled' });
+    await removeButton.click();
     const dialog = page.getByTestId('structure-remove-dialog');
     await expect(dialog.getByRole('heading', { name: 'Удалить учреждение?', exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();

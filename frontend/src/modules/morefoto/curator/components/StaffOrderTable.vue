@@ -30,12 +30,12 @@ const emit = defineEmits<{
 }>();
 const selected = defineModel<string[]>('selected', { default: () => [] });
 const columns: UiTableColumn[] = [
-  { key: 'createdAt', label: 'Заказ', sortable: true, primary: true, width: '15%' },
-  { key: 'buyerEmail', label: 'Покупатель', sortable: true, mobile: true, width: '16%' },
-  { key: 'institutionName', label: 'Учреждение и группа', sortable: true, width: '19%' },
-  { key: 'total', label: 'Сумма', type: 'money', sortable: true, mobile: true, width: '10%' },
-  { key: 'paymentStatus', label: 'Оплата', sortable: true, mobile: true, width: '18%' },
-  { key: 'productionStatus', label: 'Изготовление', sortable: true, width: '16%' }
+  { key: 'createdAt', label: 'Заказ', sortable: true, primary: true, width: '124px' },
+  { key: 'buyerEmail', label: 'Покупатель', sortable: true, mobile: true },
+  { key: 'institutionName', label: 'Учреждение и группа', sortable: true },
+  { key: 'total', label: 'Сумма', type: 'money', sortable: true, mobile: true, width: '84px' },
+  { key: 'paymentStatus', label: 'Оплата', sortable: true, mobile: true, width: '132px' },
+  { key: 'productionStatus', label: 'Изготовление', sortable: true, width: '140px' }
 ];
 const byId = computed(() => new Map(props.orders.map((order) => [order.id, order])));
 const rows = computed<UiTableRow[]>(() =>
@@ -62,7 +62,8 @@ function deletable(id: string): boolean {
     title="Заказы"
     label-key="number"
     density="compact"
-    actions-width="88px"
+    actions-width="108px"
+    wide
     :columns="columns"
     :rows="rows"
     :total="total"
@@ -166,6 +167,7 @@ function deletable(id: string): boolean {
   text-decoration: underline;
 }
 .order-clip {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

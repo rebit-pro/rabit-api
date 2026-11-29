@@ -31,6 +31,8 @@ const props = withDefaults(
     actions?: boolean;
     /** Width of the actions column on desktop. */
     actionsWidth?: string;
+    /** Use cards when the container is too narrow for a wide table. */
+    wide?: boolean;
     /** Hide the pager while every row fits on the smallest page (compact widgets). */
     autoPager?: boolean;
   }>(),
@@ -98,7 +100,7 @@ defineExpose({ focusRow });
   <div
     ref="root"
     class="ui-data-table"
-    :class="'ui-data-table--' + density"
+    :class="['ui-data-table--' + density, { 'ui-data-table--wide': wide }]"
     tabindex="-1"
     :aria-label="title"
     :aria-busy="loading"
@@ -305,6 +307,9 @@ defineExpose({ focusRow });
   border-radius: 14px;
   background: var(--mf-color-workspace);
 }
+.ui-data-table--wide {
+  container: wide-data-table / inline-size;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -451,9 +456,71 @@ th {
   flex-wrap: wrap;
   gap: 12px;
 }
-.ui-table-mobile,
 .ui-table-mobile-tools {
   display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ui-table-mobile-tools > .v-input {
+  flex: 1 1 200px;
+}
+.ui-table-mobile {
+  display: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mf-space-2);
+}
+.ui-table-card {
+  padding: 16px;
+  border: 1px solid var(--mf-color-workspace-border);
+  border-radius: 8px;
+  background: var(--mf-color-surface);
+  min-width: 0;
+}
+.ui-table-card-title {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.ui-table-card h3 {
+  font-size: 1rem;
+  line-height: 1.5;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ui-table-card-title > .v-selection-control {
+  flex: 0 0 44px;
+}
+.ui-table-card dl {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+  font-size: var(--mf-text-small);
+  line-height: 1.5;
+}
+.ui-table-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+}
+.ui-table-card dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--mf-color-text-secondary);
+}
+.ui-table-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+summary {
+  min-height: 44px;
+  padding-block: 12px;
+  color: var(--mf-color-link);
+  cursor: pointer;
+  font-size: var(--mf-text-small);
+  overflow-wrap: anywhere;
 }
 @media (max-width: 1099px) {
   .ui-table-desktop {
@@ -461,69 +528,20 @@ th {
   }
   .ui-table-mobile-tools {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-  .ui-table-mobile-tools > .v-input {
-    flex: 1 1 200px;
   }
   .ui-table-mobile {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--mf-space-2);
   }
-  .ui-table-card {
-    padding: 16px;
-    border: 1px solid var(--mf-color-workspace-border);
-    border-radius: 8px;
-    background: var(--mf-color-surface);
-    min-width: 0;
+}
+@container wide-data-table (width < 900px) {
+  .ui-table-desktop {
+    display: none;
   }
-  .ui-table-card-title {
+  .ui-table-mobile-tools {
     display: flex;
-    align-items: start;
-    gap: 8px;
   }
-  .ui-table-card h3 {
-    font-size: 1rem;
-    line-height: 1.5;
-    padding-block: 8px;
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
-  .ui-table-card-title > .v-selection-control {
-    flex: 0 0 44px;
-  }
-  .ui-table-card dl {
+  .ui-table-mobile {
     display: grid;
-    gap: 12px;
-    margin-block: 16px;
-    font-size: var(--mf-text-small);
-    line-height: 1.5;
-  }
-  .ui-table-card dl > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-    gap: 12px;
-  }
-  .ui-table-card dt {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--mf-color-text-secondary);
-  }
-  .ui-table-card dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  summary {
-    min-height: 44px;
-    padding-block: 12px;
-    color: var(--mf-color-link);
-    cursor: pointer;
-    font-size: var(--mf-text-small);
-    overflow-wrap: anywhere;
   }
 }
 </style>
