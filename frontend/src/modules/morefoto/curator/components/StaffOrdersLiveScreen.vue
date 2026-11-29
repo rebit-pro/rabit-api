@@ -40,7 +40,7 @@ const {
 // A shoot or group list without an institution has nothing to offer, unless a link already chose a value there.
 const shootDisabled = computed(() => !scopeInstitution.value && !filters.shootId);
 const groupDisabled = computed(() => !scopeInstitution.value && !filters.groupId);
-// Managed previews are organizer-only in Media; curators see frame codes (E5-DEC-03).
+// The order card shows previews with media.manage and frame codes otherwise (E5-DEC-03).
 const previewSource = computed(() => (auth.user?.permissions?.includes('media.manage') ? managedPreviewSource : undefined));
 const listLink = computed(() => ({ path: '/cabinet/orders', query: route.query }));
 const paymentOptions = [{ title: 'Любая оплата', value: '' }, ...Object.entries(paymentLabels).map(([value, title]) => ({ title, value }))];
