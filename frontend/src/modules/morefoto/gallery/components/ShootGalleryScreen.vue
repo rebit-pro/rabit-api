@@ -114,13 +114,14 @@ watch(
   display: grid;
   place-items: center;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  background: var(--mf-color-border);
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+  background: var(--mf-color-surface-2);
 }
 .shoot-tile strong {
   display: block;
   padding: 12px 16px;
   overflow-wrap: anywhere;
+  text-align: center;
 }
 </style>
