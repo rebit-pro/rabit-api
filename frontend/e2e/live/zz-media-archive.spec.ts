@@ -369,10 +369,16 @@ test('ZIP учреждения: два класса, возобновление 
   await expect(page.getByRole('status').filter({ hasText: 'Скопировано ссылок: 1.' })).toBeVisible();
   const url = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(url).pathname).toMatch(/^\/g\/s\/[a-f0-9]{32}$/);
+  const openGallery = shootRow.getByRole('button', { name: 'Открыть общую галерею: Весна ' + tag, exact: true });
+  await page.route('**/api/v1/shoots/' + shoot + '/gallery-link', (route) => route.abort('failed'), { times: 1 });
+  await openGallery.click();
+  const openingError = page.getByRole('alert').filter({ hasText: 'Ответ сервера не получен' });
+  await expect(openingError).toBeVisible();
   const galleryOpened = page.waitForEvent('popup');
-  await shootRow.getByRole('button', { name: 'Открыть общую галерею: Весна ' + tag, exact: true }).click();
+  await openGallery.click();
   const galleryTab = await galleryOpened;
   await expect(galleryTab).toHaveURL(url);
+  await expect(openingError).toHaveCount(0);
   await expect(galleryTab.getByRole('heading', { name: 'Фотографии ещё готовятся' })).toBeVisible();
   await galleryTab.close();
   const publicApi = '/api/v1/public/galleries/shoots/' + url.split('/').pop();

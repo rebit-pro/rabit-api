@@ -441,6 +441,7 @@ async function copySelected(ids: string[] = selected.value, single = false) {
   }
 }
 async function openGalleryInNewTab(resolveUrl: () => Promise<string>): Promise<void> {
+  clearNotices();
   const tab = window.open('', '_blank');
   if (!tab) {
     failure.value = 'Не удалось открыть новую вкладку. Скопируйте ссылку.';
