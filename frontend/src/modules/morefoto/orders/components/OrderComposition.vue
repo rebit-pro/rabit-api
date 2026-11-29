@@ -45,6 +45,7 @@ const enlarged = shallowRef<GalleryPhoto | null>(null);
     <PhotoZoomDialog
       :open="enlarged !== null"
       :src="enlarged?.previewSrc ?? ''"
+      :error="!enlarged?.previewSrc"
       :label="'Кадр ' + (enlarged?.code ?? '')"
       @close="enlarged = null"
     />
