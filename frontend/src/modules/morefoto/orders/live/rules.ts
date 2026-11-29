@@ -139,12 +139,18 @@ export function showsCheckoutRecovery(pending: boolean, submission: CheckoutSubm
 }
 
 /** Order lines have no image URL by contract; the composition shows frame codes unless a trusted source is given. */
-export function orderQuoteAsCart(quote: LiveOrderQuote, thumb: (photoId: string) => string = () => ''): CartQuote {
+export function orderQuoteAsCart(
+  quote: LiveOrderQuote,
+  source: (photoId: string, variant: 'thumb' | 'preview') => string = () => ''
+): CartQuote {
   return {
     ...quote,
     lines: quote.lines.map((line) => ({
       ...line,
-      photo: line.photo === null ? null : { ...line.photo, thumbSrc: thumb(line.photo.id), previewSrc: '' }
+      photo:
+        line.photo === null
+          ? null
+          : { ...line.photo, thumbSrc: source(line.photo.id, 'thumb'), previewSrc: source(line.photo.id, 'preview') }
     }))
   };
 }

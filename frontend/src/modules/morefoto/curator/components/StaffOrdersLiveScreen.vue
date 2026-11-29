@@ -7,6 +7,7 @@ import OrderComposition from '../../orders/components/OrderComposition.vue';
 import OrderLiveFacts from '../../orders/components/OrderLiveFacts.vue';
 import { formatMoment, livePaymentLabels as paymentLabels, productionLabels } from '../../orders/formatters';
 import { hasStaffFilters, orderQuoteAsCart } from '../../orders/live/rules';
+import { managedPreviewSource } from '../../photos/previews';
 import { useStaffOrders } from '../useStaffOrders';
 import { useStaffOrderScope } from '../useStaffOrderScope';
 import MfStatus from '@/components/status/MfStatus.vue';
@@ -40,9 +41,7 @@ const {
 const shootDisabled = computed(() => !scopeInstitution.value && !filters.shootId);
 const groupDisabled = computed(() => !scopeInstitution.value && !filters.groupId);
 // Managed previews are organizer-only in Media; curators see frame codes (E5-DEC-03).
-const thumb = computed(() =>
-  auth.user?.permissions?.includes('media.manage') ? (photoId: string) => '/api/v1/photos/' + photoId + '/thumb' : undefined
-);
+const previewSource = computed(() => (auth.user?.permissions?.includes('media.manage') ? managedPreviewSource : undefined));
 const listLink = computed(() => ({ path: '/cabinet/orders', query: route.query }));
 const paymentOptions = [{ title: 'Любая оплата', value: '' }, ...Object.entries(paymentLabels).map(([value, title]) => ({ title, value }))];
 const productionOptions = [
@@ -165,7 +164,7 @@ function lastDays(days: number): void {
           <MfStatus :tone="toneOf(productionTone, card.productionStatus)">{{ productionLabels[card.productionStatus] }}</MfStatus>
         </div>
       </header>
-      <OrderComposition :quote="orderQuoteAsCart(card.quote, thumb)" />
+      <OrderComposition :quote="orderQuoteAsCart(card.quote, previewSource)" />
       <OrderLiveFacts
         :period="card.period"
         :buyer="card.buyer"

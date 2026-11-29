@@ -33,7 +33,7 @@ test('server field codes land on the matching checkout field', () => {
   assert.deepEqual(Object.keys(checkoutOutcome(problem('RECEIPT_CHANNEL_UNAVAILABLE', 422), false).errors), ['receiptChannel']);
 });
 
-test('order lines never invent image URLs; a trusted thumbnail source is optional', () => {
+test('order lines use a trusted source for both image variants when it is supplied', () => {
   const quote = {
     lines: [
       {
@@ -75,9 +75,13 @@ test('order lines never invent image URLs; a trusted thumbnail source is optiona
     revision: 1,
     conditionsRevision: 1
   };
-  assert.equal(orderQuoteAsCart(quote).lines[0].photo.thumbSrc, '');
-  assert.equal(orderQuoteAsCart(quote).lines[1].photo, null);
-  assert.equal(orderQuoteAsCart(quote, (id) => '/api/v1/photos/' + id + '/thumb').lines[0].photo.thumbSrc, '/api/v1/photos/p1/thumb');
+  const withoutPreviews = orderQuoteAsCart(quote);
+  assert.equal(withoutPreviews.lines[0].photo.thumbSrc, '');
+  assert.equal(withoutPreviews.lines[0].photo.previewSrc, '');
+  const withPreviews = orderQuoteAsCart(quote, (id, variant) => '/api/v1/photos/' + id + '/' + variant);
+  assert.equal(withPreviews.lines[0].photo.thumbSrc, '/api/v1/photos/p1/thumb');
+  assert.equal(withPreviews.lines[0].photo.previewSrc, '/api/v1/photos/p1/preview');
+  assert.equal(withPreviews.lines[1].photo, null);
 });
 
 test('staff filters come from the URL and only non-empty values reach the API', () => {

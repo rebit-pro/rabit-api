@@ -538,6 +538,25 @@ for (const viewport of [
       await expect(staff.getByTestId('order-contacts')).not.toContainText('Телефон');
       expect(await staff.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await staff.screenshot({ path: info.outputPath('e5-' + viewport.name + '-staff-card.png'), fullPage: true, animations: 'disabled' });
+
+      const thumb = staff.getByRole('button', { name: 'Увеличить кадр A001', exact: true });
+      const previewPath = '/api/v1/photos/' + payload.data.quote.lines[0].photo.id + '/preview';
+      const [preview] = await Promise.all([
+        staff.waitForResponse((response) => new URL(response.url()).pathname === previewPath, { timeout: 10000 }),
+        thumb.click()
+      ]);
+      expect(preview.status()).toBe(200);
+      expect(preview.headers()['content-type']).toContain('image/webp');
+      const galleryPreview = await page.request.get(gallery() + '/photos/' + assignment + '/preview');
+      expect(galleryPreview.status()).toBe(200);
+      expect((await preview.body()).equals(await galleryPreview.body())).toBe(true);
+      const zoom = staff.getByRole('dialog');
+      const image = zoom.getByRole('img', { name: 'Кадр A001', exact: true });
+      await expect.poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(320);
+      await staff.screenshot({ path: info.outputPath('e5-' + viewport.name + '-order-preview.png'), animations: 'disabled' });
+      await zoom.getByRole('button', { name: 'Закрыть фото' }).click();
+      await expect(zoom).toBeHidden();
+      await expect(thumb).toBeFocused();
       await staff.getByRole('link', { name: 'Все заказы', exact: true }).click();
       const search = staff.getByRole('textbox', { name: 'Номер, имя, email или телефон', exact: true });
       const reset = staff.getByRole('button', { name: 'Сбросить', exact: true });
