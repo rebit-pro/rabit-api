@@ -2,9 +2,9 @@
 
 ## Точка продолжения
 
-- Ветка `codex/ops-shoot-bulk-actions`, база `904e3a4438b47c7c2c7598ce7bec1f31af884cbd`. Связанный предыдущий PR #249.
+- Ветка `codex/ops-shoot-bulk-actions`, база `904e3a4438b47c7c2c7598ce7bec1f31af884cbd`. Черновик [PR #251](https://github.com/rebit-pro/rabit-api/pull/251) в `main`. Связанный предыдущий PR #249.
 - Реализация, уточнение показа архива и исправления завершены. Повторное независимое ревью GPT-6.2 Astra закрыло три замечания. Исходники и регрессии сверены по манифесту `api/var/e2e/shoot-bulk-source-review-r2.sha256`.
-- Текущий этап — коммит проверенных исходников и черновик PR. Тестовый стенд остановлен и удалён. Выкладка требует применения `Version20261201120001` и обновления backend с производственным runner перед обновлением frontend.
+- Проверенные исходники зафиксированы в коммите `31f5b9e1fc57600ca5b6b8b1d9b49f818b624f9f`. Следующий шаг перед слиянием — полный E2E обеих групп на актуальном коммите PR. Тестовый стенд остановлен и удалён. Выкладка требует применения `Version20261201120001` и обновления backend с производственным runner перед обновлением frontend.
 - Команда повтора: `python3 api/var/e2e/run-shoot-bulk-target.py` с окружением ниже. Лог `api/var/e2e/shoot-bulk-review-fixes.log`. Полный E2E перед merge проводится по правилам проекта.
 
 ## 01.12.2026
@@ -78,3 +78,7 @@ E2E_YOOKASSA_ENV=/dev/null make test-e2e
 
 - Пользователь поручил продолжить с коммита и черновика PR в `main`. `git ls-remote --heads origin main codex/ops-shoot-bulk-actions` подтвердил базу `904e3a44`. `gh pr list --state all --head codex/ops-shoot-bulk-actions` вернул пустой список.
 - Перед коммитом `git diff --check`, сверка манифеста R2 и `ast-index update` — PASS. Готовый отчёт подтверждает 17 целевых браузерных проверок и результаты backend/frontend для тех же исходников. Перед слиянием требуется полный E2E обеих групп.
+- `git commit` — PASS, коммит `31f5b9e1fc57600ca5b6b8b1d9b49f818b624f9f`. Перед push SHA-256 53 исходников и тестов в индексированных blob совпал с манифестом R2. В коммит вошли также план и прогресс.
+
+- `git push --set-upstream origin codex/ops-shoot-bulk-actions` и `gh pr create --draft --base main` — PASS. GitHub подтвердил черновик [PR #251](https://github.com/rebit-pro/rabit-api/pull/251) с проверенным коммитом `31f5b9e1`. PR связан с текущей задачей.
+- Ссылка и точка продолжения фиксируются отдельным коммитом документации. Перед его push сверены исходники и тесты с манифестом R2. Полный `make test-e2e` обеих групп для PR — PENDING.
