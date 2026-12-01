@@ -21,6 +21,7 @@ use Morefoto\Commerce\Application\Order\Service\OrderPlacement;
 use Morefoto\Commerce\Application\Order\Service\OrderReader;
 use Morefoto\Commerce\Application\Order\UseCase\CreateOrderUseCase;
 use Morefoto\Commerce\Application\Order\UseCase\GetBuyerOrderUseCase;
+use Morefoto\Commerce\Application\Order\UseCase\GetStaffOrderBuyerLinkUseCase;
 use Morefoto\Commerce\Application\Order\UseCase\GetStaffOrderUseCase;
 use Morefoto\Commerce\Application\Order\UseCase\SearchStaffOrdersUseCase;
 use Morefoto\Commerce\Application\Storefront\UseCase\CreateQuoteUseCase;
@@ -248,6 +249,16 @@ return [
             ServiceLocator::getInstance()->get(ChildPhotosInterface::class),
         ],
     ],
+    GetStaffOrderBuyerLinkUseCase::class => [
+        'className' => GetStaffOrderBuyerLinkUseCase::class,
+        'constructorParams' => static fn(): array => [
+            ServiceLocator::getInstance()->get(OrderStaffAccessInterface::class),
+            ServiceLocator::getInstance()->get(OrderRepository::class),
+            ServiceLocator::getInstance()->get(OrderCalendarPolicy::class),
+            ServiceLocator::getInstance()->get(ClockInterface::class),
+            ServiceLocator::getInstance()->get(OrderEmailLinkInterface::class),
+        ],
+    ],
     OrderInputMapper::class => [
         'className' => OrderInputMapper::class,
         'constructorParams' => static fn(): array => [
@@ -269,6 +280,7 @@ return [
         'constructorParams' => static fn(): array => [
             ServiceLocator::getInstance()->get(SearchStaffOrdersUseCase::class),
             ServiceLocator::getInstance()->get(GetStaffOrderUseCase::class),
+            ServiceLocator::getInstance()->get(GetStaffOrderBuyerLinkUseCase::class),
             ServiceLocator::getInstance()->get(OrderInputMapper::class),
             ServiceLocator::getInstance()->get(OrderResultMapper::class),
         ],
