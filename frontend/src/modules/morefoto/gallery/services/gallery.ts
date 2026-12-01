@@ -1,5 +1,8 @@
 import api from '@/api/http';
 import { loadStorefront } from '../../commerce/services/storefront';
+import { getCatalog } from '../../commerce/mocks/catalog';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
+import type { Catalog } from '../../commerce/types';
 import { calendarDays, groupSentAt } from '../../handoff/rules';
 import { formatMoment } from '../../handoff/display';
 import { getDemoNow } from '../../mocks/clock';
@@ -11,6 +14,12 @@ import { getGalleryScenario } from '../mocks/state';
 import type { GallerySnapshot } from '../types';
 
 export class GalleryUnavailableError extends Error {}
+
+function catalogKind(catalog: Catalog): GalleryCatalogKind | null {
+  if (catalog.catalogKind !== undefined) return catalog.catalogKind;
+  if (catalog.products.some((product) => product.active && product.kind === 'physical')) return GalleryCatalogKind.WITH_PRINT;
+  return catalog.products.some((product) => product.active) ? GalleryCatalogKind.DIGITAL : null;
+}
 
 export function resolveDemoGallery(token: string): GallerySnapshot {
   if (!isMockApiEnabled) throw new Error('Галерея пока недоступна. Попробуйте открыть ссылку позже.');
@@ -33,6 +42,7 @@ export function resolveDemoGallery(token: string): GallerySnapshot {
     sentAt: state === 'preparing' ? null : groupSentAt(group),
     closesAt,
     digitalSalesUntil: closesAt ? calendarDays(closesAt, 7) : null,
+    catalogKind: catalogKind(getCatalog(group.id)),
     referenceNow,
     delivery:
       group.sentAt && closesAt
@@ -50,8 +60,8 @@ export async function loadGallery(token: string): Promise<GallerySnapshot> {
   }
   try {
     const { data } = await api.get<GallerySnapshot>('/api/v1/public/galleries/' + encodeURIComponent(token));
-    await loadStorefront(token, data);
-    return data;
+    const catalog = await loadStorefront(token, data);
+    return { ...data, catalogKind: catalog ? catalogKind(catalog) : undefined };
   } catch (cause) {
     if (cause && typeof cause === 'object' && 'response' in cause && (cause.response as { status?: number })?.status === 404)
       throw new GalleryUnavailableError('Ссылка недействительна');

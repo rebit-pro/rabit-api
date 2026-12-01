@@ -20,7 +20,7 @@ use Rebit\Share\Contracts\Organization\PrintClosedGroupsInterface;
 final readonly class GroupDirectory implements GroupDirectoryInterface, PrintClosedGroupsInterface
 {
     private const string UUID = '/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D';
-    private const string FIELDS = "g.ID,g.UF_PUBLIC_ID,g.UF_NAME,g.UF_KIND,g.UF_TIMEZONE,
+    private const string FIELDS = "g.ID,g.UF_PUBLIC_ID,g.UF_NAME,g.UF_KIND,g.UF_TIMEZONE,g.UF_REVISION,
         DATE_FORMAT(g.UF_SENT_AT,'%Y-%m-%d %H:%i:%s') AS SENT_AT,
         DATE_FORMAT(g.UF_CLOSES_AT,'%Y-%m-%d %H:%i:%s') AS CLOSES_AT,
         DATE_FORMAT(g.UF_DIGITAL_SALES_UNTIL,'%Y-%m-%d %H:%i:%s') AS DIGITAL_SALES_UNTIL,
@@ -193,6 +193,7 @@ final readonly class GroupDirectory implements GroupDirectoryInterface, PrintClo
             calendar: CalendarProjection::create($calendar, $now),
             markupCorrectionAt: null === $row['MARKUP_CORRECTION_AT'] ? null
                 : new \DateTimeImmutable((string)$row['MARKUP_CORRECTION_AT'], new \DateTimeZone('UTC'))->setTimezone(new \DateTimeZone((string)$row['UF_TIMEZONE']))->format(\DateTimeInterface::ATOM),
+            calendarRevision: (int)$row['UF_REVISION'],
         );
     }
 

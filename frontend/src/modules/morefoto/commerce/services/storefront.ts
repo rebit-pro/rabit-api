@@ -114,7 +114,7 @@ async function calculate(state: State, lines: Line[]): Promise<Calculation> {
   );
   return { quote: data.quote, quoteToken: data.quoteToken };
 }
-export async function loadStorefront(token: string, gallery: GallerySnapshot): Promise<void> {
+export async function loadStorefront(token: string, gallery: GallerySnapshot): Promise<Catalog | null> {
   if (gallery.state === 'preparing' || gallery.state === 'scheduled') {
     states.set(
       gallery.groupId,
@@ -135,7 +135,7 @@ export async function loadStorefront(token: string, gallery: GallerySnapshot): P
         droppedPrint: 0
       })
     );
-    return;
+    return null;
   }
   store(galleryKey(gallery.groupId), token);
   let catalog: Catalog;
@@ -161,7 +161,7 @@ export async function loadStorefront(token: string, gallery: GallerySnapshot): P
         droppedPrint: 0
       })
     );
-    return;
+    return null;
   }
   // A closed group keeps the stored selection for viewing; only the digital window drops print it can no longer sell.
   const stored = read(gallery.groupId);
@@ -192,6 +192,7 @@ export async function loadStorefront(token: string, gallery: GallerySnapshot): P
   });
   states.set(gallery.groupId, state);
   if (galleryBuys(gallery)) await refreshStorefront(gallery.groupId);
+  return catalog;
 }
 export async function refreshStorefront(groupId: string): Promise<void> {
   const state = liveState(groupId);

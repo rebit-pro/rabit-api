@@ -12,6 +12,7 @@ import { sellsKind } from '../sales-windows';
 import type { CartQuoteLine, Product } from '../types';
 import { plural } from '@/components/viz/measures';
 import BuyerGuideLink from '../../guide/BuyerGuideLink.vue';
+import { GalleryCatalogKind } from '../gallery-catalog-kind';
 const props = defineProps<{
   gallery: GallerySnapshot;
   photo: GalleryPhoto;
@@ -68,6 +69,7 @@ const rows = computed<Row[]>(() =>
       };
     })
 );
+const hasMultiplePrintOptions = computed(() => rows.value.filter((row) => row.product.kind === 'physical').length > 1);
 const summary = computed(() => frameSummary(quote.value, props.photo.id));
 watch(assignmentId, () => {
   notice.value = '';
@@ -105,9 +107,13 @@ function change(row: Row, quantity: number): void {
   <!-- #192: every product has its own «+»; one frame takes several formats and the counters show what is in the cart. -->
   <section class="product-selector" aria-labelledby="product-selector-title">
     <h3 id="product-selector-title">Заказать этот кадр</h3>
-    <p class="product-selector__hint">Можно выбрать несколько форматов — нажмите «+» у каждого.</p>
+    <p v-if="hasMultiplePrintOptions" class="product-selector__hint">Можно выбрать несколько вариантов печати.</p>
     <p v-if="isMockApiEnabled" class="product-demo">Демонстрационные цены</p>
-    <p v-if="gallery.state === 'digital'" class="mf-muted" data-testid="selector-digital-only">
+    <p
+      v-if="gallery.state === 'digital' && gallery.catalogKind === GalleryCatalogKind.WITH_PRINT"
+      class="mf-muted"
+      data-testid="selector-digital-only"
+    >
       Печать закрыта — доступны электронные фотографии.
     </p>
     <ul v-if="rows.length" ref="list" class="product-options" :aria-busy="!!pending">

@@ -22,7 +22,7 @@ function place(): void {
 }
 </script>
 <template>
-  <CartSummary :quote="quote" :catalog="catalog" :staff="gallery.audience === 'staff'">
+  <CartSummary :quote="quote" :catalog="catalog" :gallery="gallery">
     <form class="checkout-panel" novalidate @submit.prevent="place">
       <v-alert v-if="error" id="checkout-error" type="warning" variant="tonal" density="compact" role="alert" tabindex="-1">
         {{ error }}

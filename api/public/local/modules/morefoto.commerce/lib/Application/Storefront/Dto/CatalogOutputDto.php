@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Morefoto\Commerce\Application\Storefront\Dto;
 
 use Morefoto\Commerce\Application\Catalog\Dto\ProductOutputDto;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
 
 final readonly class CatalogOutputDto
 {
@@ -24,5 +25,6 @@ final readonly class CatalogOutputDto
         public array $receiptChannels,
         public bool $orderEmail = false,
         public bool $paymentTestMode = false,
+        public ?GalleryCatalogKind $catalogKind = null,
     ) {}
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { money } from '../../commerce/money';
 import { formatMoment, livePaymentLabels as paymentLabels, productionLabels } from '../formatters';
 import { useLiveOrder } from '../composables/useLiveOrder';
@@ -13,6 +14,7 @@ import OrderReceipts from './OrderReceipts.vue';
 import { useRoute } from 'vue-router';
 const { order, loading, error, missing, copied, reload, copyLink } = useLiveOrder();
 const route = useRoute();
+const hasPrint = computed(() => order.value?.quote.lines.some((line) => line.product.kind === 'physical') ?? false);
 </script>
 <template>
   <main class="mf-main order-page">
@@ -37,10 +39,10 @@ const route = useRoute();
           class="order-guide"
         />
       </header>
-      <v-alert type="info" variant="tonal" class="mb-6"
-        >Деньги списываются только после оплаты на странице ЮKassa. Электронные фотографии и копии оплаченных печатных кадров появятся на
-        этой странице сразу после подтверждённой оплаты; печать подключается отдельным этапом.</v-alert
-      >
+      <v-alert type="info" variant="tonal" class="mb-6">
+        После подтверждения оплаты готовые файлы можно скачать в разделе «Ваши файлы».
+        <template v-if="hasPrint">Там же появятся электронные копии печатных кадров.</template>
+      </v-alert>
       <div class="order-layout">
         <div class="order-sections">
           <OrderLiveFiles :order-key="String(route.params.orderKey ?? '')" />
@@ -49,6 +51,7 @@ const route = useRoute();
           <OrderComposition :quote="orderQuoteAsCart(order.quote)" />
           <OrderLiveFacts
             :period="order.period"
+            :show-print-details="hasPrint"
             :buyer="order.buyer"
             :child-first-name="order.childFirstName"
             :child-last-name="order.childLastName"
@@ -66,7 +69,7 @@ const route = useRoute();
                 {{ paymentLabels[order.paymentStatus] }}
               </dd>
             </div>
-            <div>
+            <div v-if="hasPrint">
               <dt>Изготовление</dt>
               <dd data-testid="order-production-status">
                 {{ productionLabels[order.productionStatus] }}

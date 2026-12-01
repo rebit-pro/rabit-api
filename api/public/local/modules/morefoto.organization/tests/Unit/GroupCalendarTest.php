@@ -73,6 +73,50 @@ final class GroupCalendarTest extends TestCase
         }
     }
 
+    public function testDigitalExtensionAfterPrintClosePreservesOtherDates(): void
+    {
+        $calendar = (new GroupCalendar())->confirmLinkSent(new \DateTimeImmutable('2026-10-11T15:00:00+03:00'));
+        $now = new \DateTimeImmutable('2026-10-21T15:00:00+03:00');
+        $deadline = new \DateTimeImmutable('2026-10-28T15:00:00+03:00');
+        $extended = $calendar->extendDigital($deadline, $now);
+
+        self::assertSame($deadline, $extended->digitalSalesUntil);
+        self::assertSame($calendar->sentAt, $extended->sentAt);
+        self::assertSame($calendar->closesAt, $extended->closesAt);
+        self::assertSame($calendar->deliveryDueAt, $extended->deliveryDueAt);
+        self::assertSame('digital', $extended->status($now));
+        self::assertSame('closed', $extended->status($deadline));
+    }
+
+    public function testDigitalExtensionAtClosedBoundaryIsRefused(): void
+    {
+        $calendar = (new GroupCalendar())->confirmLinkSent(new \DateTimeImmutable('2026-10-11T15:00:00+03:00'));
+        $this->expectException(CalendarRuleViolation::class);
+        $this->expectExceptionMessage('DIGITAL_SALES_CLOSED');
+        $calendar->extendDigital(
+            new \DateTimeImmutable('2026-10-28T15:00:00+03:00'),
+            new \DateTimeImmutable('2026-10-25T15:00:00+03:00'),
+        );
+    }
+
+    public function testCorrectingDeliveryPreservesIndependentDigitalExtension(): void
+    {
+        $calendar = (new GroupCalendar())->confirmLinkSent(new \DateTimeImmutable('2026-11-01T12:00:00+03:00'));
+        $deadline = new \DateTimeImmutable('2026-11-17T12:00:00+03:00');
+        $now = new \DateTimeImmutable('2026-11-04T12:00:00+03:00');
+        $later = new \DateTimeImmutable('2026-11-03T12:00:00+03:00');
+        $earlier = new \DateTimeImmutable('2026-11-02T12:00:00+03:00');
+        $corrected = $calendar->extendDigital($deadline, $now)->correctLinkSent($later, $now, $deadline);
+        $correctedAgain = $corrected->correctLinkSent($earlier, $now, $deadline);
+
+        self::assertEquals($deadline, $corrected->digitalSalesUntil);
+        self::assertEquals($deadline, $correctedAgain->digitalSalesUntil);
+        self::assertSame('2026-11-09T12:00:00+03:00', $correctedAgain->closesAt?->format(\DateTimeInterface::ATOM));
+
+        $withoutExtension = $calendar->correctLinkSent($later, $now)->correctLinkSent($earlier, $now);
+        self::assertSame('2026-11-16T12:00:00+03:00', $withoutExtension->digitalSalesUntil?->format(\DateTimeInterface::ATOM));
+    }
+
     #[DataProvider('invalidExtensions')]
     public function testExtensionRequiresStrictlyLaterThanCloseAndNow(string $close, string $now): void
     {

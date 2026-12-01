@@ -11,6 +11,8 @@ use Morefoto\Organization\Domain\Calendar\Repository\GroupCalendarRepository;
 use Morefoto\Organization\Domain\Calendar\ValueObject\GroupCalendar as Calendar;
 use Morefoto\Organization\Domain\Institution\Repository\InstitutionOperationRepository;
 use Ramsey\Uuid\Uuid;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
+use Rebit\Share\Contracts\Commerce\GroupSalesReadinessInterface;
 use Rebit\Share\Contracts\Organization\GroupCalendarInterface;
 use Rebit\Share\Contracts\Organization\Dto\CalendarCommandInputDto;
 use Rebit\Share\Contracts\Organization\Dto\CalendarMutationOutputDto;
@@ -20,8 +22,7 @@ use Rebit\Share\Shared\Exception\HttpException;
 
 /**
  * Единственный владелец календаря приёма группы: блокирует группу для внешнего сценария и меняет сроки по правилам D10 и E7.
- * Запись и исправление факта передачи ссылки пересчитывают сроки печати, электронных фото и доставки, сохраняя изменение
- * в журнале Organization.
+ * Пересчитывает даты с учётом согласованных сроков и проверяет каталог перед продлением, сохраняя каждое изменение в журнале.
  */
 final readonly class GroupCalendar implements GroupCalendarInterface
 {
@@ -30,6 +31,7 @@ final readonly class GroupCalendar implements GroupCalendarInterface
         private InstitutionOperationRepository $operations,
         private CalendarClockInterface $clock,
         private CalendarCommandValidator $validator,
+        private ?GroupSalesReadinessInterface $sales = null,
     ) {}
 
     public function lock(string $groupId): int
@@ -54,6 +56,22 @@ final readonly class GroupCalendar implements GroupCalendarInterface
             (int)$row['UF_REVISION'],
             CalendarProjection::create(Calendar::fromStorage($row['UF_SENT_AT'], $row['UF_CLOSES_AT'], $row['UF_DIGITAL_SALES_UNTIL'], $row['UF_DELIVERY_DUE_AT'], (string)$row['UF_TIMEZONE']), $this->clock->now()),
         );
+    }
+
+    public function digitalExtensionDeadlines(array $groupIds): array
+    {
+        if ([] === $groupIds) {
+            return [];
+        }
+        $deadlines = [];
+        $rows = $this->calendars->digitalExtensions($groupIds);
+        while (false !== ($row = $rows->fetch())) {
+            if (null !== $row['DEADLINE']) {
+                $deadlines[(int)$row['GROUP_ID']] = (string)$row['DEADLINE'];
+            }
+        }
+
+        return $deadlines;
     }
 
     public function confirmLinkSent(CalendarCommandInputDto $input): CalendarMutationOutputDto
@@ -81,6 +99,9 @@ final readonly class GroupCalendar implements GroupCalendarInterface
         if (1 > $days || 365 < $days) {
             throw new HttpException('INVALID_EXTENSION_DAYS', 422);
         }
+        if (null !== $input->expectedCatalogKind && $input->digitalOnly !== (GalleryCatalogKind::DIGITAL === $input->expectedCatalogKind)) {
+            throw new HttpException('INVALID_EXTENSION_CHANNEL', 422);
+        }
 
         return $this->mutate($input, null, $days);
     }
@@ -103,22 +124,28 @@ final readonly class GroupCalendar implements GroupCalendarInterface
         if (false === $row) {
             throw new HttpException('NOT_FOUND', 404);
         }
+        $id = (int)$row['ID'];
         $revision = (int)$row['UF_REVISION'];
         $before = Calendar::fromStorage($row['UF_SENT_AT'], $row['UF_CLOSES_AT'], $row['UF_DIGITAL_SALES_UNTIL'], $row['UF_DELIVERY_DUE_AT'], (string)$row['UF_TIMEZONE']);
         $now = $this->clock->now();
         try {
-            $after = $correction ? $before->correctLinkSent($input->sentAt, $now) : $before->recordLinkSent($input->sentAt, $now);
+            if ($correction) {
+                $agreed = $this->digitalExtensionDeadlines([$id])[$id] ?? null;
+                $after = $before->correctLinkSent($input->sentAt, $now, null === $agreed ? null : new \DateTimeImmutable($agreed));
+            } else {
+                $after = $before->recordLinkSent($input->sentAt, $now);
+            }
         } catch (CalendarRuleViolation $violation) {
             throw new HttpException($violation->getMessage(), in_array($violation->getMessage(), ['LINK_NOT_SENT', 'PRINT_SALES_CLOSED'], true) ? 409 : 422, $violation);
         }
         if ($after === $before) {
             return new CalendarMutationOutputDto($input->groupId, $revision, CalendarProjection::create($before, $now));
         }
-        if (!$this->calendars->save((int)$row['ID'], $revision, $after)) {
+        if (!$this->calendars->save($id, $revision, $after)) {
             throw new HttpException('VERSION_CONFLICT', 409);
         }
         $this->calendars->record(
-            id: (int)$row['ID'],
+            id: $id,
             from: $revision,
             to: $revision + 1,
             actor: $input->actorUserId,
@@ -137,12 +164,16 @@ final readonly class GroupCalendar implements GroupCalendarInterface
     private function mutate(CalendarCommandInputDto $input, ?\DateTimeImmutable $newClosesAt, ?int $days = null): CalendarMutationOutputDto
     {
         $operation = (null === $newClosesAt && null === $days ? 'calendar.confirm/' : 'calendar.extend/') . $input->groupId;
+        $digitalOnly = null !== $days && $input->digitalOnly;
         $payload = [
             $input->groupId, $input->actorUserId, $input->expectedRevision, $input->reason,
             $newClosesAt?->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
         ];
         if (null !== $days) {
             $payload[] = $days;
+        }
+        if ($digitalOnly) {
+            $payload[] = 'digital';
         }
         $hash = hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         $previous = $this->calendars->findOperation($input->actorUserId, $operation, $input->key)->fetch();
@@ -164,33 +195,45 @@ final readonly class GroupCalendar implements GroupCalendarInterface
         $before = Calendar::fromStorage($row['UF_SENT_AT'], $row['UF_CLOSES_AT'], $row['UF_DIGITAL_SALES_UNTIL'], $row['UF_DELIVERY_DUE_AT'], (string)$row['UF_TIMEZONE']);
         $now = $this->clock->now();
         try {
+            $deadline = $newClosesAt;
             if (null !== $days) {
-                if (null === $before->closesAt) {
+                $previousDeadline = $digitalOnly ? $before->digitalSalesUntil : $before->closesAt;
+                if (null === $previousDeadline) {
                     throw new CalendarRuleViolation('LINK_NOT_SENT');
                 }
-                $newClosesAt = CalendarPolicy::addDays($before->closesAt, $days);
+                $deadline = CalendarPolicy::addDays($previousDeadline, $days);
             }
-            $after = null === $newClosesAt ? $before->confirmLinkSent($now) : $before->extend($newClosesAt, $now);
+            $after = match (true) {
+                null === $deadline => $before->confirmLinkSent($now),
+                $digitalOnly => $before->extendDigital($deadline, $now),
+                default => $before->extend($deadline, $now),
+            };
         } catch (CalendarRuleViolation $violation) {
             throw new HttpException($violation->getMessage(), 409, $violation);
         } catch (\DomainException|\InvalidArgumentException $violation) {
             throw new HttpException('INVALID_CALENDAR_DEADLINE', 422, $violation);
         }
+        $id = (int)$row['ID'];
+        // A new extension by days must match its sales channel, including requests sent before expectedCatalogKind was added.
+        if (null !== $days) {
+            $this->assertCatalogKind($id, $digitalOnly ? GalleryCatalogKind::DIGITAL : GalleryCatalogKind::WITH_PRINT);
+        }
         $revision = $input->expectedRevision;
         if ($after !== $before) {
-            if (!$this->calendars->save((int)$row['ID'], $revision, $after)) {
+            if (!$this->calendars->save($id, $revision, $after)) {
                 throw new HttpException('VERSION_CONFLICT', 409);
             }
             ++$revision;
             $this->calendars->record(
-                id: (int)$row['ID'],
+                id: $id,
                 from: $input->expectedRevision,
                 to: $revision,
                 actor: $input->actorUserId,
                 operationId: Uuid::uuid4()->toString(),
                 delta: json_encode([
-                    'action' => null === $newClosesAt ? 'confirmLinkSent' : 'extendCalendar',
+                    'action' => null === $deadline ? 'confirmLinkSent' : 'extendCalendar',
                     'days' => $days,
+                    'digitalOnly' => $digitalOnly,
                     'reason' => $input->reason,
                     'before' => CalendarProjection::create($before, $now),
                     'after' => CalendarProjection::create($after, $now),
@@ -201,6 +244,17 @@ final readonly class GroupCalendar implements GroupCalendarInterface
         $this->operations->save($input->actorUserId, $operation, $input->key, $hash, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
         return $result;
+    }
+
+    private function assertCatalogKind(int $groupId, GalleryCatalogKind $expected): void
+    {
+        $sales = $this->sales?->readiness([$groupId])[$groupId] ?? null;
+        if (null === $sales) {
+            throw new HttpException('CATALOG_UNAVAILABLE', 503);
+        }
+        if ($expected !== GalleryCatalogKind::fromActiveProducts($sales->activeProducts, $sales->hasPrintProducts)) {
+            throw new HttpException('CATALOG_KIND_CONFLICT', 409);
+        }
     }
 
     private function restore(string $json): CalendarMutationOutputDto

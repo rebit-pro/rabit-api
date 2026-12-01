@@ -1,4 +1,5 @@
 import api from '@/api/http';
+import { GalleryCatalogKind } from '../commerce/gallery-catalog-kind';
 
 export interface GroupCalendarView {
   groupId: string;
@@ -27,13 +28,23 @@ export const calendarApi = {
   async get(groupId: string): Promise<GroupCalendarView> {
     return (await api.get<GroupCalendarView>(path(groupId) + '/calendar')).data;
   },
-  async extend(groupId: string, revision: number, days: number, requestId: string): Promise<GroupCalendarView> {
-    return (
-      await api.post<GroupCalendarView>(
-        path(groupId) + '/calendar-extensions',
-        { revision, days, confirmed: true },
-        { headers: { 'Idempotency-Key': requestId.replace(/-/g, '') } }
-      )
-    ).data;
+  async extend(
+    groupId: string,
+    revision: number,
+    days: number,
+    requestId: string,
+    expectedCatalogKind?: GalleryCatalogKind
+  ): Promise<void> {
+    await api.post(
+      path(groupId) + '/calendar-extensions',
+      {
+        revision,
+        days,
+        confirmed: true,
+        digitalOnly: expectedCatalogKind === GalleryCatalogKind.DIGITAL || undefined,
+        expectedCatalogKind
+      },
+      { headers: { 'Idempotency-Key': requestId.replace(/-/g, '') } }
+    );
   }
 };

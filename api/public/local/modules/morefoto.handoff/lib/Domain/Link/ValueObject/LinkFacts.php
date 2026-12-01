@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Morefoto\Handoff\Domain\Link\ValueObject;
 
-/** Server facts that decide whether a group gallery may be handed over. */
+/** Факты для проверки готовности ссылки и сверки состояния переданной группы. */
 final readonly class LinkFacts
 {
     /** @param list<array{0: string, 1: int}> $pendingRequests public ID and revision of unfinished staff requests */
@@ -22,5 +22,6 @@ final readonly class LinkFacts
         public int $activeProducts,
         public string $salesFingerprint,
         public array $pendingRequests,
+        public ?int $calendarRevision = null,
     ) {}
 }

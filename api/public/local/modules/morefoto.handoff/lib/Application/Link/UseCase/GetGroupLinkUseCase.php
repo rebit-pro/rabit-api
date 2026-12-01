@@ -18,12 +18,13 @@ use Rebit\Share\Application\Contract\Clock\ClockInterface;
 use Rebit\Share\Contracts\Access\GroupLinkAccessInterface;
 use Rebit\Share\Contracts\Media\GalleryLinkInterface;
 use Rebit\Share\Contracts\Commerce\GroupOrdersInterface;
+use Rebit\Share\Contracts\Organization\GroupCalendarInterface;
 use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
  * Даёт сотруднику из области группы карточку ссылки: действующий ключ галереи, подпись для команд, проблемы готовности,
- * фактические сроки, историю проверок, передач и исправлений, а также можно ли сейчас начать исправление разметки (D4).
+ * фактические и согласованные сроки, историю передачи и доступность исправления разметки.
  */
 final readonly class GetGroupLinkUseCase
 {
@@ -40,6 +41,7 @@ final readonly class GetGroupLinkUseCase
         private GroupOrdersInterface $orders,
         private MarkupCorrectionAvailability $corrections,
         private OpeningScheduleRepositoryInterface $openings,
+        private GroupCalendarInterface $calendars,
     ) {}
 
     public function execute(int $actorId, string $groupId): GroupLinkOutputDto
@@ -73,6 +75,7 @@ final readonly class GetGroupLinkUseCase
             history: $this->links->history($group->nativeId),
             markupCorrectable: $correctable,
             opening: $this->openings->find($group->nativeId),
+            digitalExtensionUntil: $this->calendars->digitalExtensionDeadlines([$group->nativeId])[$group->nativeId] ?? null,
         );
     }
 }

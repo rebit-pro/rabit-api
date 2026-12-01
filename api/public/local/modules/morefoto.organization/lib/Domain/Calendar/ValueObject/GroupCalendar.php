@@ -72,10 +72,10 @@ final readonly class GroupCalendar
     }
 
     /**
-     * An agreed extension beyond the regular seven days survives the correction when it is still later. Once print
-     * sales have closed the correction is refused: it must not reopen print after its composition was fixed.
+     * Retains later agreed deadlines. The explicit digital extension comes from the calendar journal, since a
+     * previous correction can make it equal to the regular deadline. The correction cannot reopen closed print sales.
      */
-    public function correctLinkSent(\DateTimeImmutable $sentAt, \DateTimeImmutable $now): self
+    public function correctLinkSent(\DateTimeImmutable $sentAt, \DateTimeImmutable $now, ?\DateTimeImmutable $digitalExtensionUntil = null): self
     {
         if (null === $this->sentAt || null === $this->closesAt) {
             throw new CalendarRuleViolation('LINK_NOT_SENT');
@@ -95,7 +95,7 @@ final readonly class GroupCalendar
             $close = $this->closesAt;
         }
 
-        return $this->fromSent($sentAt, $close);
+        return $this->fromSent($sentAt, $close, $digitalExtensionUntil);
     }
 
     /** Extends print sales of an open group; digital sales never close before print. */
@@ -120,6 +120,27 @@ final readonly class GroupCalendar
         );
     }
 
+    public function extendDigital(\DateTimeImmutable $newDeadline, \DateTimeImmutable $now): self
+    {
+        if (null === $this->digitalSalesUntil) {
+            throw new CalendarRuleViolation('LINK_NOT_SENT');
+        }
+        if ($now >= $this->digitalSalesUntil) {
+            throw new CalendarRuleViolation('DIGITAL_SALES_CLOSED');
+        }
+        if ($newDeadline <= $this->digitalSalesUntil) {
+            throw new \DomainException('The new digital deadline must be later than the current deadline.');
+        }
+
+        return new self(
+            sentAt: $this->sentAt,
+            closesAt: $this->closesAt,
+            digitalSalesUntil: $newDeadline,
+            deliveryDueAt: $this->deliveryDueAt,
+            timezone: $this->timezone,
+        );
+    }
+
     /** preparing → open (print and digital) → digital (digital only) → closed; a deadline closes at its exact second. */
     public function status(\DateTimeImmutable $now): string
     {
@@ -131,12 +152,12 @@ final readonly class GroupCalendar
         };
     }
 
-    private function fromSent(\DateTimeImmutable $sentAt, \DateTimeImmutable $close): self
+    private function fromSent(\DateTimeImmutable $sentAt, \DateTimeImmutable $close, ?\DateTimeImmutable $extendedDigital = null): self
     {
         return new self(
             $sentAt,
             $close,
-            max(CalendarPolicy::addDays($sentAt, self::DIGITAL_SALES_DAYS, $this->timezone), $close),
+            max(CalendarPolicy::addDays($sentAt, self::DIGITAL_SALES_DAYS, $this->timezone), $close, $extendedDigital ?? $close),
             CalendarPolicy::addDays($close, self::DELIVERY_DAYS, $this->timezone),
             $this->timezone,
         );

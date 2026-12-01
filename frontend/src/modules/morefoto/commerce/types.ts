@@ -1,4 +1,5 @@
 import type { GalleryPhoto } from '../gallery/types.js';
+import type { GalleryCatalogKind } from './gallery-catalog-kind.js';
 export type ProductKind = 'physical' | 'digital' | 'bundle';
 export interface Product {
   id: string;
@@ -24,6 +25,7 @@ export interface CatalogCapabilities {
 }
 export interface Catalog {
   products: Product[];
+  catalogKind?: GalleryCatalogKind | null;
   giftThreshold: number;
   giftForStaff: boolean;
   revision: number;

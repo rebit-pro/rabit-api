@@ -36,7 +36,9 @@ function change(quantity: number) {
       <strong>{{ line.product.name }}</strong>
       <span class="mf-muted"
         >{{ line.photo?.code ?? 'Вся серия ' + line.childCode }}<template v-if="line.product.format"> · {{ line.product.format }}</template
-        ><template v-if="line.product.printCount > 1"> · {{ line.quantity * line.product.printCount }} отпечатков</template></span
+        ><template v-if="line.product.kind === 'physical' && line.product.printCount > 1">
+          · {{ line.quantity * line.product.printCount }} отпечатков</template
+        ></span
       >
       <span v-if="line.coveredByGift" class="cart-benefit">Входит в подарочный комплект</span>
       <span v-else-if="line.discount" class="cart-benefit">Льгота 50% · {{ money(line.unitPrice) }} за единицу</span>

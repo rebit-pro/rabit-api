@@ -3,7 +3,7 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue';
 import { calendarApi, type GroupCalendarView } from './calendar-api';
 import { linkError, linksApi, toLinkGroup } from './links-api';
 import { serverMoment } from './rules';
-import { shootCalendarBlocker, type ShootCalendarAction } from './shoot-calendar';
+import { calendarExtension, shootCalendarBlocker, type CalendarExtension, type ShootCalendarAction } from './shoot-calendar';
 import type { LinkGroup } from './types';
 
 type Change = { action: 'correct'; sentAt: string; reason: string } | { action: 'extend'; days: number };
@@ -12,6 +12,7 @@ interface CalendarRow {
   group: LinkGroup;
   key: string;
   calendar: GroupCalendarView | null;
+  extension: CalendarExtension | null;
   status: 'ready' | 'done' | 'skipped' | 'failed' | 'retry' | 'conflict';
   message: string;
 }
@@ -37,9 +38,11 @@ export function useShootCalendar(shootId: string, action: ShootCalendarAction, c
   async function readCalendar(row: CalendarRow, failure: 'failed' | 'conflict' = 'failed'): Promise<void> {
     try {
       row.calendar = await calendarApi.get(row.group.id);
-      const status = row.calendar.calendar.status;
-      row.status = status === 'open' ? 'ready' : 'skipped';
-      row.message = status === 'open' ? '' : status === 'preparing' ? 'Приём ещё не открыт' : 'Приём заказов на печать закрыт';
+      const calendar = row.calendar.calendar;
+      row.extension = calendarExtension(calendar, row.group.catalogKind);
+      row.status = row.extension ? 'ready' : 'skipped';
+      const group = calendar.status === 'preparing' ? { ...row.group, sentAt: null } : { ...row.group, state: calendar.status };
+      row.message = row.extension ? '' : shootCalendarBlocker(group, action) || 'Срок продаж не назначен';
     } catch {
       row.status = failure;
       row.message = 'Не удалось загрузить актуальные сроки группы.';
@@ -65,7 +68,7 @@ export function useShootCalendar(shootId: string, action: ShootCalendarAction, c
       rows.value = Array.from(groups.values(), (item): CalendarRow => {
         const group = toLinkGroup(item);
         const message = shootCalendarBlocker(group, action);
-        return { group, key: crypto.randomUUID(), calendar: null, status: message ? 'skipped' : 'ready', message };
+        return { group, key: crypto.randomUUID(), calendar: null, extension: null, status: message ? 'skipped' : 'ready', message };
       });
       if (action === 'extend') {
         const eligible = remaining.value;
@@ -86,19 +89,17 @@ export function useShootCalendar(shootId: string, action: ShootCalendarAction, c
     try {
       for (const row of conflicts.value) {
         if (disposed) return;
-        if (action === 'extend') {
-          await readCalendar(row, 'conflict');
-        } else {
-          try {
-            const group = toLinkGroup(await linksApi.detail(row.group.id));
-            row.group = group;
-            row.message = group.shootId === shootId ? shootCalendarBlocker(group, action) : 'Группа больше не входит в съёмку';
-            row.status = row.message ? 'skipped' : 'ready';
-          } catch {
-            row.message = 'Не удалось загрузить актуальные сроки группы.';
-          }
+        try {
+          const group = toLinkGroup(await linksApi.detail(row.group.id));
+          row.group = group;
+          row.extension = null;
+          row.message = group.shootId === shootId ? shootCalendarBlocker(group, action) : 'Группа больше не входит в съёмку';
+          row.status = row.message ? 'skipped' : 'ready';
+          if (action === 'extend' && row.status === 'ready') await readCalendar(row, 'conflict');
+          if (row.status === 'ready') row.key = crypto.randomUUID();
+        } catch {
+          row.message = 'Не удалось загрузить актуальные сроки группы.';
         }
-        if (row.status === 'ready') row.key = crypto.randomUUID();
       }
     } finally {
       loading.value = false;
@@ -133,13 +134,13 @@ export function useShootCalendar(shootId: string, action: ShootCalendarAction, c
               requestId: row.key
             });
           } else {
-            if (!row.calendar) {
+            if (!row.calendar || !row.extension) {
               row.status = 'failed';
               row.message = 'Не удалось загрузить актуальные сроки группы.';
               continue;
             }
             touched = true;
-            await calendarApi.extend(group.id, row.calendar.revision, requested.days, row.key);
+            await calendarApi.extend(group.id, row.calendar.revision, requested.days, row.key, group.catalogKind ?? undefined);
           }
           row.status = 'done';
           row.message = requested.action === 'correct' ? 'Дата исправлена' : 'Срок продлён';
@@ -150,8 +151,14 @@ export function useShootCalendar(shootId: string, action: ShootCalendarAction, c
           if (!response || response.status >= 500 || response.status === 429 || response.status === 408) {
             row.status = 'retry';
             row.message = 'Результат не подтверждён. Повторите запрос с теми же данными.';
-          } else if (response.status === 409 && ['VERSION_CONFLICT', 'REVISION_CONFLICT', 'SIGNATURE_CONFLICT'].includes(code ?? '')) {
+          } else if (
+            response.status === 409 &&
+            ['VERSION_CONFLICT', 'REVISION_CONFLICT', 'SIGNATURE_CONFLICT', 'CATALOG_KIND_CONFLICT'].includes(code ?? '')
+          ) {
             row.status = 'conflict';
+          } else if (response.status === 409 && code === 'DIGITAL_SALES_CLOSED') {
+            row.status = 'skipped';
+            row.message = 'Продажа электронных фото завершена';
           } else {
             row.status = 'failed';
           }

@@ -61,6 +61,15 @@ final readonly class StorefrontMapper
             ];
         }
 
-        return new StorefrontCatalogResultDto($products, $output->giftThreshold, $output->giftForStaff, $output->revision, $output->conditionsRevision, ['receiptChannels' => $output->receiptChannels, 'purchaseEnabled' => $output->purchaseEnabled, 'orderEmail' => $output->orderEmail, 'paymentTestMode' => $output->paymentTestMode], null);
+        return new StorefrontCatalogResultDto(
+            products: $products,
+            giftThreshold: $output->giftThreshold,
+            giftForStaff: $output->giftForStaff,
+            revision: $output->revision,
+            conditionsRevision: $output->conditionsRevision,
+            capabilities: ['receiptChannels' => $output->receiptChannels, 'purchaseEnabled' => $output->purchaseEnabled, 'orderEmail' => $output->orderEmail, 'paymentTestMode' => $output->paymentTestMode],
+            purchaseTerms: null,
+            catalogKind: $output->catalogKind?->value,
+        );
     }
 }

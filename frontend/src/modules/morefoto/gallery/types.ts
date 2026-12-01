@@ -1,4 +1,5 @@
 import type { SalesState } from '../commerce/sales-windows.js';
+import type { GalleryCatalogKind } from '../commerce/gallery-catalog-kind.js';
 
 export interface GalleryPhoto {
   assignmentId?: string;
@@ -29,6 +30,7 @@ export interface GallerySnapshot {
   closesAt: string | null;
   /** Digital sales close (T0+14). */
   digitalSalesUntil: string | null;
+  catalogKind?: GalleryCatalogKind | null;
   /** D4: the markup is being corrected — frames can be viewed, buying is paused until the correction ends. */
   updating?: boolean;
   /** Internal key for public API calls; the browser keeps the original short address. */

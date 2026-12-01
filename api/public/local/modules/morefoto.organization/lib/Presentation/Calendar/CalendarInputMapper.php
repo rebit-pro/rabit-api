@@ -6,6 +6,7 @@ namespace Morefoto\Organization\Presentation\Calendar;
 
 use Morefoto\Organization\Presentation\Calendar\Request\Dto\ExtendGroupCalendarRequestDto;
 use Morefoto\Organization\Presentation\Calendar\Request\Dto\GetGroupCalendarRequestDto;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
 use Rebit\Share\Contracts\Organization\Dto\CalendarCommandInputDto;
 use Rebit\Share\Shared\Exception\HttpException;
 
@@ -31,12 +32,18 @@ final readonly class CalendarInputMapper
             throw new HttpException('INVALID_IDEMPOTENCY_KEY', 422);
         }
 
+        $catalogKind = null === $request->expectedCatalogKind
+            ? null
+            : (GalleryCatalogKind::tryFrom($request->expectedCatalogKind) ?? throw new HttpException('INVALID_EXTENSION_CHANNEL', 422));
+
         return new CalendarCommandInputDto(
             groupId: $request->groupId,
             actorUserId: $actorId,
             expectedRevision: $request->revision,
             key: $request->idempotencyKey,
             reason: 'Продление галереи на ' . $request->days . ' дн.',
+            digitalOnly: $request->digitalOnly,
+            expectedCatalogKind: $catalogKind,
         );
     }
 }

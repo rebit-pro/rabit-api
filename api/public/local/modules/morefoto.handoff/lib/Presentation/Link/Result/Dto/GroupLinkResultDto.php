@@ -41,5 +41,7 @@ final readonly class GroupLinkResultDto implements ResultDtoInterface
         public ?string $openingStatus = null,
         public ?string $scheduledOpenAt = null,
         public ?string $manualSentAt = null,
+        public ?string $catalogKind = null,
+        public ?string $digitalExtensionUntil = null,
     ) {}
 }

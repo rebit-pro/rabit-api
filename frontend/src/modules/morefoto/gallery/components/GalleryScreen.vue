@@ -4,6 +4,7 @@ import { computed, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
 import CartEntry from '../../commerce/components/CartEntry.vue';
 import CartBar from '../../commerce/components/CartBar.vue';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 import { useGallery } from '../composables/useGallery';
 import GalleryHeader from './GalleryHeader.vue';
 import { formatMoment } from '../../orders/formatters';
@@ -116,7 +117,13 @@ function askCurator(): void {
         <v-alert v-if="gallery.updating" type="warning" variant="tonal" class="mb-6" data-testid="gallery-updating">
           Фотографии группы обновляются, покупка временно приостановлена. Посмотреть кадры можно уже сейчас.
         </v-alert>
-        <v-alert v-if="gallery.state === 'digital'" type="info" variant="tonal" class="mb-6" data-testid="gallery-digital-only">
+        <v-alert
+          v-if="gallery.state === 'digital' && gallery.catalogKind === GalleryCatalogKind.WITH_PRINT"
+          type="info"
+          variant="tonal"
+          class="mb-6"
+          data-testid="gallery-digital-only"
+        >
           Приём заказов на печать завершён. Электронные фотографии можно купить до
           {{ gallery.digitalSalesUntil ? formatMoment(gallery.digitalSalesUntil) : 'окончания приёма' }}
           мск.

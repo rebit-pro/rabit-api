@@ -4,6 +4,7 @@ import type { ManagedPhoto, PhotoState } from '../photos/types.js';
 import type {
   HandoffErrors,
   LinkCommand,
+  LinkGroup,
   RequestRow,
   SubmittedRow,
   StaffRequest,
@@ -164,6 +165,23 @@ export function closingAfterCorrection(sentAt: string, extensionClosesAt?: strin
 export function digitalSalesAfter(sentAt: string, closing: string): string {
   const base = calendarDays(sentAt, 14);
   return Date.parse(closing) > Date.parse(base) ? closing : base;
+}
+
+export function deliveryDeadlines(
+  sentAt: string,
+  group: Pick<LinkGroup, 'sentAt' | 'closesAt' | 'extensionClosesAt' | 'digitalExtensionUntil'>
+): { closesAt: string; digitalSalesUntil: string; deliveryAt: string } {
+  const printExtension =
+    group.sentAt && group.closesAt && Date.parse(group.closesAt) > Date.parse(calendarDays(group.sentAt, 7)) ? group.closesAt : undefined;
+  const closesAt = closingAfterCorrection(sentAt, group.extensionClosesAt ?? printExtension);
+  const regularDigital = digitalSalesAfter(sentAt, closesAt);
+  const agreed = group.digitalExtensionUntil;
+
+  return {
+    closesAt,
+    digitalSalesUntil: agreed && Date.parse(agreed) > Date.parse(regularDigital) ? agreed : regularDigital,
+    deliveryAt: calendarDays(closesAt, 7)
+  };
 }
 
 /** HND-10 → вид проверки переноса. Служебные превью доступны только организатору, остальным показываются коды кадров. */

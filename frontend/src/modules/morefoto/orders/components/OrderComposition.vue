@@ -7,6 +7,10 @@ import type { GalleryPhoto } from '../../gallery/types';
 import { money } from '../../commerce/money';
 defineProps<{ quote: CartQuote }>();
 const enlarged = shallowRef<GalleryPhoto | null>(null);
+
+function hasMultiplePrints(product: CartQuote['lines'][number]['product']): boolean {
+  return product.kind === 'physical' && product.printCount > 1;
+}
 </script>
 <template>
   <section class="mf-panel order-composition">
@@ -30,8 +34,8 @@ const enlarged = shallowRef<GalleryPhoto | null>(null);
           </p>
           <p>
             {{ line.quantity }}
-            {{ line.product.unit ?? (line.product.printCount > 1 ? 'компл.' : 'шт.')
-            }}<template v-if="line.product.printCount > 1">
+            {{ line.product.unit ?? (hasMultiplePrints(line.product) ? 'компл.' : 'шт.')
+            }}<template v-if="hasMultiplePrints(line.product)">
               ·
               {{ line.quantity * line.product.printCount }} отпечатка</template
             >

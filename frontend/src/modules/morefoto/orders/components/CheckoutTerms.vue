@@ -1,20 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 import type { GallerySnapshot } from '../../gallery/types';
 import { documentPath, sellerLine } from '../../legal/rules';
 import type { LegalDocument, Seller } from '../../legal/types';
 import { isMockApiEnabled } from '@/mocks/config';
 import { formatMoment } from '../formatters';
-defineProps<{ gallery: GallerySnapshot; seller: Seller | null; offer: LegalDocument | null }>();
+const props = defineProps<{ gallery: GallerySnapshot; seller: Seller | null; offer: LegalDocument | null }>();
+const hasPrint = computed(() => props.gallery.catalogKind === GalleryCatalogKind.WITH_PRINT);
 </script>
 <template>
   <!-- UI-DEC-04: the terms stay next to the order but folded; the seller is also named in the footer. -->
   <details class="mf-panel checkout-terms" data-testid="checkout-terms">
     <summary>
       <h2 id="checkout-terms-title">Как получить заказ</h2>
-      <span>Сроки печати и файлов, чек, продавец</span>
+      <span>{{ hasPrint ? 'Сроки печати и файлов, чек, продавец' : 'Получение файлов, чек, продавец' }}</span>
     </summary>
     <dl>
-      <div>
+      <div v-if="hasPrint">
         <dt>Печатная продукция</dt>
         <dd>
           Заказ и оплата — до окончания приёма печати<template v-if="gallery.closesAt"> ({{ formatMoment(gallery.closesAt) }} мск)</template
@@ -27,8 +30,9 @@ defineProps<{ gallery: GallerySnapshot; seller: Seller | null; offer: LegalDocum
         <dd>
           Покупка — до окончания продажи электронных фото<template v-if="gallery.digitalSalesUntil">
             ({{ formatMoment(gallery.digitalSalesUntil) }} мск)</template
-          >. Файлы — после подтверждения оплаты, срок скачивания — один календарный месяц со дня покупки. К каждому оплаченному печатному
-          кадру — его электронная копия без доплаты.<template v-if="isMockApiEnabled"> В демонстрации выдаются тестовые файлы.</template>
+          >. Файлы — после подтверждения оплаты, срок скачивания — один календарный месяц со дня покупки.<template v-if="hasPrint">
+            К каждому оплаченному печатному кадру — его электронная копия без доплаты.</template
+          ><template v-if="isMockApiEnabled"> В демонстрации выдаются тестовые файлы.</template>
         </dd>
       </div>
       <div>

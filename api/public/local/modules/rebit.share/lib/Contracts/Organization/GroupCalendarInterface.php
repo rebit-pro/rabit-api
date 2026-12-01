@@ -21,6 +21,16 @@ interface GroupCalendarInterface
     /** Internal projection; caller is responsible for authorization. No database Result crosses this boundary. */
     public function get(string $groupId): CalendarMutationOutputDto;
 
+    /**
+     * Last explicitly extended digital deadline for each group, for previews of delivery date corrections.
+     * The caller may only pass native IDs in its authorized scope.
+     *
+     * @param list<int> $groupIds
+     *
+     * @return array<int, string> ATOM deadlines by native group ID
+     */
+    public function digitalExtensionDeadlines(array $groupIds): array;
+
     /** First confirmed delivery uses server time. Retransmission preserves every deadline. Requires lock() and actor authorization. */
     public function confirmLinkSent(CalendarCommandInputDto $input): CalendarMutationOutputDto;
 
@@ -30,7 +40,7 @@ interface GroupCalendarInterface
      */
     public function extend(CalendarCommandInputDto $input, \DateTimeImmutable $newClosesAt): CalendarMutationOutputDto;
 
-    /** Adds calendar days to the current print deadline under the group lock; replays never add days again. */
+    /** Extends the applicable deadline under the group lock, checking the expected catalogue type on new commands. */
     public function extendDays(CalendarCommandInputDto $input, int $days): CalendarMutationOutputDto;
 
     /**

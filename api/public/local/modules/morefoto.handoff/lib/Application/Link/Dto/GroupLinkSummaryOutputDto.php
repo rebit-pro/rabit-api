@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Morefoto\Handoff\Application\Link\Dto;
 
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
+
 final readonly class GroupLinkSummaryOutputDto
 {
     /** @param list<string> $problems */
@@ -33,5 +35,7 @@ final readonly class GroupLinkSummaryOutputDto
         public ?string $openingStatus = null,
         public ?string $scheduledOpenAt = null,
         public ?string $manualSentAt = null,
+        public ?GalleryCatalogKind $catalogKind = null,
+        public ?string $digitalExtensionUntil = null,
     ) {}
 }

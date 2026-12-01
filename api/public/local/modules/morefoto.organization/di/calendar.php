@@ -18,6 +18,7 @@ use Morefoto\Organization\Infrastructure\Calendar\ServerCalendarClock;
 use Morefoto\Organization\Infrastructure\Handoff\GroupDirectory;
 use Rebit\Share\Contracts\Access\InstitutionAccessInterface;
 use Rebit\Share\Application\Contract\Auth\TokenResolverInterface;
+use Rebit\Share\Contracts\Commerce\GroupSalesReadinessInterface;
 use Rebit\Share\Contracts\Organization\GroupCalendarInterface;
 use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
 use Rebit\Share\Contracts\Organization\GroupMarkupCorrectionInterface;
@@ -42,6 +43,9 @@ return [
             ServiceLocator::getInstance()->get(InstitutionOperationRepository::class),
             ServiceLocator::getInstance()->get(CalendarClockInterface::class),
             ServiceLocator::getInstance()->get(CalendarCommandValidator::class),
+            ServiceLocator::getInstance()->has(GroupSalesReadinessInterface::class)
+                ? ServiceLocator::getInstance()->get(GroupSalesReadinessInterface::class)
+                : null,
         ),
     ],
     GroupDirectoryInterface::class => [

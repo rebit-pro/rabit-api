@@ -32,6 +32,7 @@ import ShootCalendarDialog from './ShootCalendarDialog.vue';
 import ShootTransmissionDialog from './ShootTransmissionDialog.vue';
 import OpeningScheduleDialog from './OpeningScheduleDialog.vue';
 import { shootCalendarBlocker, type ShootCalendarAction } from '../shoot-calendar';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 /** Event titles of the link history: F2 delivery steps and the D4 markup correction that pauses the sales. */
 const linkEventTitles: Record<LinkEvent['kind'], string> = {
   prepared: 'Ссылка проверена',
@@ -128,7 +129,24 @@ const tiles = [
   { text: 'Приём завершён', icon: 'mdi-check-all', pastel: 7 }
 ] as const;
 type LinkState = (typeof tiles)[number]['text'];
-const columns: UiTableColumn[] = [
+const stateFilter = shallowRef<LinkState | null>(null);
+const institutionFilter = shallowRef<string | null>(null);
+const query = shallowRef('');
+const institutionName = computed(() => new Map((data.value?.scope.institutions ?? []).map((i) => [i.id, i.name])));
+const visibleGroups = computed(() => {
+  const needle = query.value.trim().toLocaleLowerCase('ru');
+  return groups.value.filter(
+    (g) =>
+      (!stateFilter.value || linkStatus(g).text === stateFilter.value) &&
+      (!institutionFilter.value || g.institutionId === institutionFilter.value) &&
+      [g.name, g.shootName, institutionName.value.get(g.institutionId)].join(' ').toLocaleLowerCase('ru').includes(needle)
+  );
+});
+const hasDigitalCatalog = computed(() => visibleGroups.value.some((group) => group.catalogKind === GalleryCatalogKind.DIGITAL));
+const onlyDigitalCatalogs = computed(
+  () => visibleGroups.value.length > 0 && visibleGroups.value.every((group) => group.catalogKind === GalleryCatalogKind.DIGITAL)
+);
+const columns = computed<UiTableColumn[]>(() => [
   { key: 'name', label: 'Съёмка', sortable: true, primary: true },
   {
     key: 'status',
@@ -147,23 +165,14 @@ const columns: UiTableColumn[] = [
   },
   {
     key: 'closesAt',
-    label: 'Печать до',
+    label: onlyDigitalCatalogs.value ? 'Электронные до' : hasDigitalCatalog.value ? 'Срок продаж' : 'Печать до',
     type: 'date',
     sortable: true,
     mobile: true,
     width: '128px'
   },
-  {
-    key: 'deliveryAt',
-    label: 'Доставка',
-    type: 'date',
-    sortable: true,
-    width: '108px'
-  }
-];
-const stateFilter = shallowRef<LinkState | null>(null);
-const institutionFilter = shallowRef<string | null>(null);
-const query = shallowRef('');
+  ...(onlyDigitalCatalogs.value ? [] : [{ key: 'deliveryAt', label: 'Доставка', type: 'date' as const, sortable: true, width: '108px' }])
+]);
 const sort = shallowRef<UiTableSort>({ key: 'closesAt', direction: 'asc' });
 const page = shallowRef(1);
 const pageSize = shallowRef(25);
@@ -181,7 +190,6 @@ const counts = computed(() => {
   for (const g of groups.value) result[linkStatus(g).text as LinkState]++;
   return result;
 });
-const institutionName = computed(() => new Map((data.value?.scope.institutions ?? []).map((i) => [i.id, i.name])));
 const institutionItems = computed(() => [
   { title: 'Все учреждения', value: null },
   ...(data.value?.scope.institutions ?? []).map((i) => ({
@@ -191,28 +199,20 @@ const institutionItems = computed(() => [
 ]);
 const stateItems = [{ title: 'Все состояния', value: null }, ...tiles.map((tile) => ({ title: tile.text, value: tile.text }))];
 const filtered = computed(() => !!(stateFilter.value || institutionFilter.value || query.value.trim()));
-const rows = computed<UiTableRow[]>(() => {
-  const needle = query.value.trim().toLocaleLowerCase('ru');
-  return groups.value
-    .filter(
-      (g) =>
-        (!stateFilter.value || linkStatus(g).text === stateFilter.value) &&
-        (!institutionFilter.value || g.institutionId === institutionFilter.value) &&
-        [g.name, g.shootName, institutionName.value.get(g.institutionId)].join(' ').toLocaleLowerCase('ru').includes(needle)
-    )
-    .map((g) => ({
-      id: g.id,
-      name: g.name,
-      status: linkStatus(g).text,
-      sentAt: g.sentAt,
-      closesAt: g.closesAt,
-      deliveryAt: g.deliveryAt
-    }));
-});
+const rows = computed<UiTableRow[]>(() =>
+  visibleGroups.value.map((g) => ({
+    id: g.id,
+    name: g.name,
+    status: linkStatus(g).text,
+    sentAt: g.sentAt,
+    closesAt: salesDeadline(g),
+    deliveryAt: g.catalogKind === GalleryCatalogKind.DIGITAL ? null : g.deliveryAt
+  }))
+);
 const commonLinks = computed(() => live && ['organizer', 'curator', 'head'].includes(data.value?.role ?? ''));
 const byShoot = computed(() => {
   const result = new Map<string, UiTableRow[]>();
-  for (const row of sortTableRows(rows.value, columns, sort.value)) {
+  for (const row of sortTableRows(rows.value, columns.value, sort.value)) {
     const id = group(row.id).shootId;
     const items = result.get(id) ?? [];
     items.push(row);
@@ -234,7 +234,7 @@ const shootRows = computed(() =>
         count: list.length
       };
     }),
-    columns,
+    columns.value,
     sort.value
   )
 );
@@ -304,9 +304,12 @@ function stateNote(g: LinkGroup): { text: string; hint: string } | null {
 function checkBlocker(g: LinkGroup): string | undefined {
   return g.problems.length ? stateNote(g)?.hint || stateNote(g)?.text : undefined;
 }
+function salesDeadline(g: LinkGroup): string | null {
+  return g.catalogKind === GalleryCatalogKind.DIGITAL ? g.digitalSalesUntil : g.closesAt;
+}
 function left(g: LinkGroup): string {
-  if (g.state !== 'open' || !data.value) return '';
-  const result = countdown(g.sentAt, g.closesAt, data.value.now);
+  if ((g.state !== 'open' && !(g.state === 'digital' && g.catalogKind === GalleryCatalogKind.DIGITAL)) || !data.value) return '';
+  const result = countdown(g.sentAt, salesDeadline(g), data.value.now);
   return result.days !== null && result.days > 0 ? result.label : '';
 }
 const shortDate = new Intl.DateTimeFormat('ru-RU', {
@@ -332,7 +335,7 @@ function fix(g: LinkGroup): { to: string; label: string } | null {
   return (step && stepFix(g, step.key)) || stepFix(g, 'photos');
 }
 const archiveAccess = computed(() => live && ['organizer', 'curator'].includes(data.value?.role ?? ''));
-const canSeeArchive = (g: LinkGroup) => archiveAccess.value && !!g.sentAt && g.hasPrintProducts === true;
+const canSeeArchive = (g: LinkGroup) => archiveAccess.value && !!g.sentAt && g.catalogKind === GalleryCatalogKind.WITH_PRINT;
 const canOpenCalendar = (g: LinkGroup) => live && data.value?.role === 'organizer' && !!g.sentAt;
 const canSchedule = (g: LinkGroup) =>
   live && data.value?.role === 'organizer' && !g.sentAt && (g.prepared || g.openingStatus === 'scheduled' || g.openingStatus === 'blocked');
@@ -345,7 +348,7 @@ const actionsByShoot = computed(() => {
     const allowed = actions.get(group.shootId) ?? { correct: false, extend: false, archive: false };
     allowed.correct ||= canCorrect(group);
     allowed.extend ||= organizer && !shootCalendarBlocker(group, 'extend');
-    allowed.archive ||= archiveAccess.value && group.hasPrintProducts === true;
+    allowed.archive ||= archiveAccess.value && group.catalogKind === GalleryCatalogKind.WITH_PRINT;
     actions.set(group.shootId, allowed);
   }
   return actions;
@@ -502,7 +505,9 @@ async function openHistory(group: LinkGroup) {
   try {
     const detail = await linksApi.detail(group.id);
     if (historyGroup.value?.id !== group.id) return;
-    historyEvents.value = toLinkGroup(detail, detail).history;
+    const current = toLinkGroup(detail, detail);
+    historyGroup.value = { ...current, catalogKind: current.catalogKind === undefined ? group.catalogKind : current.catalogKind };
+    historyEvents.value = current.history;
     historyLink.value = galleryLinkKey(detail) ? url(galleryLinkKey(detail)) : '';
   } catch (cause) {
     if (historyGroup.value?.id === group.id) historyError.value = linkError(cause);
@@ -516,7 +521,13 @@ async function openHistory(group: LinkGroup) {
     <div>
       <p class="mf-eyebrow">ПЕРЕДАЧА РОДИТЕЛЯМ</p>
       <h1>Ссылки и сроки</h1>
-      <p class="mf-muted">Семь дней на заказ — с передачи ссылки или автоматического открытия.</p>
+      <p class="mf-muted">
+        {{
+          hasDigitalCatalog
+            ? 'Сроки приёма заказов указаны для каждой группы.'
+            : 'Семь дней на заказ — с передачи ссылки или автоматического открытия.'
+        }}
+      </p>
       <MfStatus v-if="data?.role === 'head'" tone="neutral" icon="mdi-eye-outline" class="mt-3">Только просмотр</MfStatus>
     </div>
     <v-btn variant="outlined" :loading="loading" @click="reload">Обновить</v-btn>
@@ -637,10 +648,12 @@ async function openHistory(group: LinkGroup) {
       <template #cell-closesAt="{ row }">
         <span v-if="byShoot.has(row.id)">По группам</span>
         <span v-else class="links-state">
-          {{ day(group(row.id).closesAt) }}
+          {{ day(salesDeadline(group(row.id))) }}
           <small v-if="left(group(row.id))" class="links-left">{{ left(group(row.id)) }}</small>
           <!-- E7: digital photos stay on sale after the print close; a separate column would squeeze the dates (#156). -->
-          <small v-if="group(row.id).digitalSalesUntil" data-testid="links-digital-until"
+          <small
+            v-if="group(row.id).catalogKind !== GalleryCatalogKind.DIGITAL && group(row.id).digitalSalesUntil"
+            data-testid="links-digital-until"
             >электронные до {{ day(group(row.id).digitalSalesUntil) }}</small
           >
           <small
@@ -652,7 +665,9 @@ async function openHistory(group: LinkGroup) {
           >
         </span>
       </template>
-      <template #cell-deliveryAt="{ row }">{{ byShoot.has(row.id) ? '—' : day(group(row.id).deliveryAt) }}</template>
+      <template #cell-deliveryAt="{ row }">
+        {{ byShoot.has(row.id) || group(row.id).catalogKind === GalleryCatalogKind.DIGITAL ? '—' : day(group(row.id).deliveryAt) }}
+      </template>
       <template #actions="{ row }">
         <div v-if="byShoot.has(row.id)" class="links-actions">
           <v-btn
@@ -794,7 +809,7 @@ async function openHistory(group: LinkGroup) {
                 prepend-icon="mdi-calendar-edit-outline"
                 @click="extensionGroup = group(row.id)"
               >
-                {{ group(row.id).state === 'open' ? 'Продлить галерею' : 'Сроки и история продлений' }}
+                {{ !shootCalendarBlocker(group(row.id), 'extend') ? 'Продлить галерею' : 'Сроки и история продлений' }}
               </v-btn>
               <v-btn
                 v-if="canSchedule(group(row.id))"
@@ -848,6 +863,7 @@ async function openHistory(group: LinkGroup) {
     v-if="extensionGroup"
     :group-id="extensionGroup.id"
     :group-name="extensionGroup.name"
+    :catalog-kind="extensionGroup.catalogKind"
     @close="extensionGroup = null"
     @saved="extensionSaved"
   />
@@ -889,11 +905,16 @@ async function openHistory(group: LinkGroup) {
           · {{ event.actorName ?? 'Сотрудник №' + event.actorId }} ·
           {{ formatMoment(event.at) }}
           <p v-if="event.sentAt">
-            Передача: {{ formatMoment(event.sentAt) }} · печать до
-            {{ formatMoment(event.closesAt) }}
+            Передача: {{ formatMoment(event.sentAt) }}
+            <template v-if="historyGroup.catalogKind !== GalleryCatalogKind.DIGITAL">
+              · печать до {{ formatMoment(event.closesAt) }}</template
+            >
           </p>
           <p v-if="event.previousSentAt">
-            Прежняя передача: {{ formatMoment(event.previousSentAt) }} · печать до {{ formatMoment(event.previousClosesAt) }}
+            Прежняя передача: {{ formatMoment(event.previousSentAt) }}
+            <template v-if="historyGroup.catalogKind !== GalleryCatalogKind.DIGITAL">
+              · печать до {{ formatMoment(event.previousClosesAt) }}
+            </template>
           </p>
           <p v-if="event.reason">{{ event.reason }}</p>
         </li>

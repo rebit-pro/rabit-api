@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { daysLeft, salesStateTitle } from '../../commerce/sales-windows';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 import type { GallerySnapshot } from '../types';
 import BuyerGuideLink from '../../guide/BuyerGuideLink.vue';
 const props = defineProps<{ gallery: GallerySnapshot }>();
@@ -13,13 +14,16 @@ const format = (moment: string): string =>
     hour: '2-digit',
     minute: '2-digit'
   }).format(new Date(moment));
-// E7: the open window counts down to the print close, the digital window — to the digital close.
+const hasPrint = computed(() => props.gallery.catalogKind === GalleryCatalogKind.WITH_PRINT);
+const stateTitle = computed(() => {
+  const { catalogKind, state } = props.gallery;
+  if (!catalogKind && (state === 'open' || state === 'digital')) return 'Сроки продаж';
+  return salesStateTitle(state === 'digital' && catalogKind === GalleryCatalogKind.DIGITAL ? 'open' : state);
+});
 const remaining = computed(() => {
-  const until = {
-    open: props.gallery.closesAt,
-    digital: props.gallery.digitalSalesUntil
-  }[props.gallery.state as 'open' | 'digital'];
-  const left = until === undefined ? null : daysLeft(until, props.gallery.referenceNow);
+  const { state, catalogKind, closesAt, digitalSalesUntil, referenceNow } = props.gallery;
+  if (!catalogKind || (state !== 'open' && state !== 'digital')) return '';
+  const left = daysLeft(state === 'open' && hasPrint.value ? closesAt : digitalSalesUntil, referenceNow);
   return left ? 'Осталось ' + left : '';
 });
 </script>
@@ -45,14 +49,16 @@ const remaining = computed(() => {
     <aside class="gallery-conditions" aria-label="Условия съёмки">
       <div class="gallery-conditions__title">
         <v-icon icon="mdi-calendar-clock-outline" size="22" />
-        <strong>{{ salesStateTitle(gallery.state) }}</strong>
+        <strong>{{ stateTitle }}</strong>
       </div>
       <dl
-        v-if="gallery.state !== 'preparing' && gallery.state !== 'scheduled' && gallery.closesAt"
+        v-if="
+          gallery.state !== 'preparing' && gallery.state !== 'scheduled' && ((hasPrint && gallery.closesAt) || gallery.digitalSalesUntil)
+        "
         class="gallery-deadlines"
         data-testid="gallery-deadlines"
       >
-        <div>
+        <div v-if="hasPrint && gallery.closesAt">
           <dt>Печать</dt>
           <dd>
             до

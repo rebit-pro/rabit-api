@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import api from '@/api/http';
+import { GalleryCatalogKind } from '../commerce/gallery-catalog-kind';
 import { galleryLinkKey, serverMoment } from './rules';
 import { linkErrorText } from './link-errors';
 import type { LinkCommand, LinkEvent, LinkGroup } from './types';
@@ -26,6 +27,8 @@ export interface LiveLinkItem {
   childCount: number;
   /** Признак печатной продукции в списке групп. */
   hasPrintProducts?: boolean;
+  catalogKind?: GalleryCatalogKind | null;
+  digitalExtensionUntil?: string | null;
   /** D4: start of the markup correction that pauses the sales; null while the group sells normally. */
   markupCorrectionAt: string | null;
   openingStatus?: LinkGroup['openingStatus'];
@@ -193,7 +196,8 @@ export function toLinkGroup(item: LiveLinkItem, detail?: LiveLinkDetail): LinkGr
     closesAt: item.closesAt,
     digitalSalesUntil: item.digitalSalesUntil,
     deliveryAt: item.deliveryAt,
-    hasPrintProducts: item.hasPrintProducts === true,
+    catalogKind: item.catalogKind === undefined && item.hasPrintProducts === true ? GalleryCatalogKind.WITH_PRINT : item.catalogKind,
+    digitalExtensionUntil: item.digitalExtensionUntil,
     signature: item.signature,
     prepared: item.prepared,
     problems: item.problems,

@@ -75,6 +75,8 @@ final readonly class GroupLinkResultMapper
             openingStatus: $output->openingStatus,
             scheduledOpenAt: $output->scheduledOpenAt,
             manualSentAt: $output->manualSentAt,
+            catalogKind: $output->catalogKind?->value,
+            digitalExtensionUntil: $output->digitalExtensionUntil,
         );
     }
 
@@ -117,6 +119,8 @@ final readonly class GroupLinkResultMapper
             childCount: $output->childCount,
             markupCorrectionAt: $output->markupCorrectionAt,
             hasPrintProducts: $output->hasPrintProducts,
+            catalogKind: $output->catalogKind?->value,
+            digitalExtensionUntil: $output->digitalExtensionUntil,
             curatorName: $output->curatorName,
             openingStatus: $output->openingStatus,
             scheduledOpenAt: $output->scheduledOpenAt,
