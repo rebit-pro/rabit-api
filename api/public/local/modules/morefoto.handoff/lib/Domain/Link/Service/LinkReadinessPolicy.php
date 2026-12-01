@@ -10,9 +10,8 @@ use Morefoto\Handoff\Domain\Link\ValueObject\LinkReadiness;
 use Morefoto\Handoff\Domain\Link\ValueObject\LinkState;
 
 /**
- * Решает, можно ли открыть галерею группы родителям, и подписывает проверенное состояние материалов и условий.
- * Подпись меняется при любом изменении кадров, назначений, обложки, условий, названия, воспитателя или незавершённых списков,
- * поэтому устаревшая проверка не открывает галерею.
+ * Проверяет готовность галереи и вычисляет подпись фактов, которые сотрудник подтвердил в форме.
+ * После передачи подпись учитывает ревизию календаря, чтобы исправление даты применялось к подтверждённым срокам.
  */
 final readonly class LinkReadinessPolicy
 {
@@ -35,12 +34,17 @@ final readonly class LinkReadinessPolicy
             $problems[] = LinkProblemEnum::STAFF_REQUESTS_PENDING;
         }
 
-        return new LinkReadiness(hash('sha256', json_encode([
+        $signedFacts = [
             'group' => [$facts->groupId, $facts->groupName, $facts->groupKind, $facts->shootId, $facts->institutionId, $facts->teacherId],
             'media' => $facts->materialsFingerprint,
             'sales' => $facts->salesFingerprint,
             'staff' => $facts->pendingRequests,
-        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), $problems);
+        ];
+        if (null !== $facts->calendarRevision) {
+            $signedFacts['calendarRevision'] = $facts->calendarRevision;
+        }
+
+        return new LinkReadiness(hash('sha256', json_encode($signedFacts, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), $problems);
     }
 
     /** After the delivery the link stays handed over; before it only a confirmation of the current state counts. */

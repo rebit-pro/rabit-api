@@ -19,14 +19,15 @@ use Morefoto\Handoff\Domain\Link\Service\LinkReadinessPolicy;
 use Morefoto\Handoff\Domain\Link\ValueObject\LinkState;
 use Rebit\Share\Contracts\Access\GroupLinkAccessInterface;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryQueryInputDto;
+use Rebit\Share\Contracts\Organization\GroupCalendarInterface;
 use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
  * Показывает сотруднику ссылки и сроки групп только его серверной области, с готовностью к передаче и куратором
  * учреждения для каждой группы и счётчиками по всей области: сколько групп готовится, подготовлено, в полном приёме,
- * продаёт только электронные фото (E7), закрыто и у скольких приём печати закрывается в ближайшие дни. Ключи галерей
- * в список не попадают: ссылку выдаёт карточка группы по отдельному запросу.
+ * продаёт только электронные фото (E7), закрыто и у скольких приём печати закрывается в ближайшие дни.
+ * Согласованные электронные сроки позволяют проверить массовое исправление дат передачи до подтверждения.
  */
 final readonly class ListGroupLinksUseCase
 {
@@ -42,6 +43,7 @@ final readonly class ListGroupLinksUseCase
         private GroupLinkOutputMapper $mapper,
         private InstitutionAccessInterface $institutions,
         private OpeningScheduleRepositoryInterface $openings,
+        private GroupCalendarInterface $calendars,
     ) {}
 
     public function execute(int $actorId, GroupLinkListInputDto $input): GroupLinkPageOutputDto
@@ -61,15 +63,25 @@ final readonly class ListGroupLinksUseCase
             pageSize: $input->pageSize,
         ));
         $assessments = $this->readiness->assess($page->items);
-        $states = $this->links->states(array_keys($assessments));
-        $openings = $this->openings->forGroups(array_keys($assessments));
+        $ids = array_keys($assessments);
+        $states = $this->links->states($ids);
+        $openings = $this->openings->forGroups($ids);
+        $extensions = $this->calendars->digitalExtensionDeadlines($ids);
         $curators = $this->curators($page->items);
         $items = [];
         foreach ($page->items as $group) {
             $state = $states[$group->nativeId] ?? new LinkState();
             $assessment = $assessments[$group->nativeId];
             $prepared = $this->policy->prepared(null !== $group->calendar->sentAt, $state, $assessment->readiness);
-            $items[] = $this->mapper->summary($group, $assessment, $state->revision, $prepared, $curators[$group->institutionNativeId] ?? null, $openings[$group->nativeId] ?? null);
+            $items[] = $this->mapper->summary(
+                group: $group,
+                assessment: $assessment,
+                revision: $state->revision,
+                prepared: $prepared,
+                curatorName: $curators[$group->institutionNativeId] ?? null,
+                opening: $openings[$group->nativeId] ?? null,
+                digitalExtensionUntil: $extensions[$group->nativeId] ?? null,
+            );
         }
 
         return new GroupLinkPageOutputDto(

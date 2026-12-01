@@ -80,6 +80,29 @@ final readonly class GroupCalendarRepository
         }
     }
 
+    /**
+     * @param non-empty-list<int> $groupIds
+     */
+    public function digitalExtensions(array $groupIds): Result
+    {
+        if (1 > min($groupIds)) {
+            throw new \InvalidArgumentException('Positive native group IDs are required.');
+        }
+        $ids = implode(',', $groupIds);
+        try {
+            return Application::getConnection()->query("SELECT g.ID AS GROUP_ID, (
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(h.UF_DELTA,'$.after.digitalSalesUntil'))
+                FROM b_hlbd_mf_organization_change h
+                WHERE h.UF_AGGREGATE_ID=g.ID AND h.UF_AGGREGATE_TYPE='group'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(h.UF_DELTA,'$.action'))='extendCalendar'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(h.UF_DELTA,'$.digitalOnly'))='true'
+                ORDER BY h.UF_TO_REVISION DESC LIMIT 1
+            ) AS DEADLINE FROM b_hlbd_mf_group g WHERE g.ID IN ({$ids})");
+        } catch (\Throwable $exception) {
+            throw new CalendarStorageException('Cannot read agreed digital deadlines.', 0, $exception);
+        }
+    }
+
     public function save(int $id, int $expectedRevision, GroupCalendar $calendar): bool
     {
         if (1 > $id || 1 > $expectedRevision || 2147483646 < $expectedRevision || null === $calendar->sentAt || null === $calendar->closesAt || null === $calendar->digitalSalesUntil || null === $calendar->deliveryDueAt) {

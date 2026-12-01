@@ -27,14 +27,17 @@ final readonly class GroupLinkOutputMapper
         bool $prepared,
         ?string $curatorName = null,
         ?OpeningSchedule $opening = null,
+        ?string $digitalExtensionUntil = null,
     ): GroupLinkSummaryOutputDto {
         return new GroupLinkSummaryOutputDto(
             ...$this->fields($group, $assessment, $revision, $prepared, $opening),
             hasPrintProducts: $assessment->hasPrintProducts,
+            catalogKind: $assessment->catalogKind,
             curatorName: $curatorName,
             openingStatus: $opening?->status->value,
             scheduledOpenAt: $opening?->openAt->format(\DateTimeInterface::ATOM),
             manualSentAt: $opening?->manualSentAt?->format(\DateTimeInterface::ATOM),
+            digitalExtensionUntil: $digitalExtensionUntil,
         );
     }
 
@@ -64,6 +67,7 @@ final readonly class GroupLinkOutputMapper
         array $history,
         bool $markupCorrectable = false,
         ?OpeningSchedule $opening = null,
+        ?string $digitalExtensionUntil = null,
     ): GroupLinkOutputDto {
         $zone = new \DateTimeZone($group->calendar->timezone);
         $events = [];
@@ -93,6 +97,8 @@ final readonly class GroupLinkOutputMapper
             openingStatus: $opening?->status->value,
             scheduledOpenAt: $opening?->openAt->format(\DateTimeInterface::ATOM),
             manualSentAt: $opening?->manualSentAt?->format(\DateTimeInterface::ATOM),
+            catalogKind: $assessment->catalogKind,
+            digitalExtensionUntil: $digitalExtensionUntil,
         );
     }
 

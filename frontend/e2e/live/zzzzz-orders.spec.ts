@@ -759,9 +759,12 @@ test('электронный файл в заказе — защита по ум
     await expect(limit).toBeChecked();
     await saveProduct(editor);
     const catalogue = (await body(await editor.request.get(gallery('digital') + '/catalog'))).data;
+    expect(catalogue.catalogKind).toBe('print');
     const product = catalogue.products.find((item: { name: string }) => item.name === name);
     expect(product.allowDigitalQuantity).toBe(false);
-    const children = (await body(await page.request.get(gallery('digital')))).data.children;
+    const { data: snapshot } = await body(await page.request.get(gallery('digital')));
+    expect(snapshot.state).toBe('digital');
+    const { children } = snapshot;
     const first = children[0].photos[0],
       second = children[1].photos[0];
     expect(first.id).toBe(second.id);
@@ -813,12 +816,29 @@ test('электронный файл в заказе — защита по ум
     await expect(limit).toBeChecked();
     await limit.uncheck();
     await saveProduct(editor, 'PATCH', 200);
+    const productPath = '/api/v1/catalog/products/' + product.id;
+    const latest = (await body(await editor.request.get(gallery('digital') + '/catalog'))).data;
+    const physical = (
+      await body(
+        await editor.request.patch(productPath, {
+          headers: { ...(await auth(editor)), 'Idempotency-Key': key() },
+          data: { revision: latest.revision, kind: 'physical', printCount: 2 }
+        })
+      )
+    ).data;
+    await body(
+      await editor.request.patch(productPath, {
+        headers: { ...(await auth(editor)), 'Idempotency-Key': key() },
+        data: { revision: physical.revision, kind: 'digital', allowDigitalQuantity: true }
+      })
+    );
     await page.reload();
     await row.getByRole('button', { name: /Увеличить количество/ }).click();
     await expect(page.getByTestId('cart-total')).toContainText('200');
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(row.getByRole('spinbutton')).toHaveValue('2');
+      await expect(row).not.toContainText(/отпечат/i);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await row.screenshot({
         path: info.outputPath('digital-quantity-' + width + '.png')
@@ -837,9 +857,18 @@ test('электронный файл в заказе — защита по ум
       productId: product.id,
       quantity: 2,
       total: 20000,
-      product: { allowDigitalQuantity: true }
+      product: { kind: 'digital', printCount: 2, allowDigitalQuantity: true }
     });
     await expect(page.getByTestId('order-total')).toContainText('200');
+    await expect(page.getByTestId('order-payment-status')).toBeVisible();
+    await expect(page.getByTestId('files-state-unpaid')).toBeVisible();
+    await expect(page.getByTestId('order-period')).toContainText('Покупка до');
+    await expect(page.getByTestId('order-period')).toContainText('Идёт приём заказов');
+    await expect(page.getByTestId('order-production-status')).toHaveCount(0);
+    await expect(page.getByRole('main')).not.toContainText(/печат/i);
+    await expect(page.getByText('После подтверждения оплаты готовые файлы можно скачать в разделе «Ваши файлы».')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath('digital-order-mobile.png'), fullPage: true, animations: 'disabled' });
   } finally {
     await admin.close();
   }

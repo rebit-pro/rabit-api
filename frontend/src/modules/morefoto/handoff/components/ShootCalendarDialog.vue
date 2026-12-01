@@ -2,9 +2,10 @@
 import { computed, shallowRef } from 'vue';
 import { plural } from '@/components/viz/measures';
 import { formatMoment } from '../display';
-import { calendarDays, closingAfterCorrection, parseTransmission } from '../rules';
+import { calendarDays, deliveryDeadlines, parseTransmission } from '../rules';
 import type { ShootCalendarAction } from '../shoot-calendar';
 import { useShootCalendar } from '../useShootCalendar';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 
 const props = defineProps<{ shootId: string; name: string; action: ShootCalendarAction }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
@@ -21,15 +22,27 @@ const validDays = computed(() => Number.isInteger(dayCount.value) && dayCount.va
 const newSentAt = computed(() => parseTransmission(sentAt.value, new Date(Date.now() + referenceOffset.value).toISOString()));
 const reasonLength = computed(() => reason.value.trim().length);
 const valid = computed(() => (correcting ? !!newSentAt.value && reasonLength.value >= 5 && reasonLength.value <= 500 : validDays.value));
+const allDigital = computed(() => remaining.value.every((row) => row.extension?.digitalOnly));
+const someDigital = computed(() => remaining.value.some((row) => row.extension?.digitalOnly));
+const daysLabel = computed(() =>
+  allDigital.value ? 'Дней к сроку продажи электронных фото' : someDigital.value ? 'Дней к сроку продаж' : 'Дней к сроку печати'
+);
+const extensionNotice = computed(() => {
+  if (allDigital.value) return 'Дни добавятся к текущему сроку продажи электронных фото каждой группы.';
+  if (someDigital.value) return 'Проверьте срок для каждой группы. При продлении печати сдвинется и срок её передачи.';
+  return 'Дни добавятся к текущему сроку печати каждой открытой группы. Срок передачи печати также сдвинется.';
+});
 
-function preview(row: (typeof rows.value)[number]): string {
-  const oldClose = row.calendar?.calendar.closesAt ?? row.group.closesAt;
-  if (!oldClose || !valid.value || row.status !== 'ready') return '';
-  if (!correcting) return formatMoment(oldClose) + ' → ' + formatMoment(calendarDays(oldClose, dayCount.value));
-  if (!row.group.sentAt || !newSentAt.value) return '';
-  const regular = calendarDays(row.group.sentAt, 7);
-  const extension = Date.parse(oldClose) > Date.parse(regular) ? oldClose : undefined;
-  return formatMoment(oldClose) + ' → ' + formatMoment(closingAfterCorrection(newSentAt.value, extension));
+function rowDeadline(row: (typeof rows.value)[number]): string {
+  if (row.message) return row.message;
+  const digitalOnly = correcting ? row.group.catalogKind === GalleryCatalogKind.DIGITAL : row.extension?.digitalOnly;
+  const label = digitalOnly ? 'Электронные фото до ' : 'Печать до ';
+  const before = correcting ? (digitalOnly ? row.group.digitalSalesUntil : row.group.closesAt) : row.extension?.deadline;
+  if (!before || !valid.value || row.status !== 'ready') return label + formatMoment(before);
+  if (!correcting) return label + formatMoment(before) + ' → ' + formatMoment(calendarDays(before, dayCount.value));
+  if (!newSentAt.value) return label + formatMoment(before);
+  const deadlines = deliveryDeadlines(newSentAt.value, row.group);
+  return label + formatMoment(before) + ' → ' + formatMoment(digitalOnly ? deadlines.digitalSalesUntil : deadlines.closesAt);
 }
 
 function submit(): void {
@@ -65,8 +78,8 @@ function refresh(): void {
             <p class="mf-muted mb-4">
               {{
                 correcting
-                  ? 'Введите фактическую дату передачи общей ссылки. Сроки продаж и передачи печати будут пересчитаны для каждой группы.'
-                  : 'Дни добавятся к текущему сроку печати каждой открытой группы. Срок передачи печати также сдвинется.'
+                  ? 'Введите фактическую дату передачи общей ссылки. Проверьте новый срок каждой группы перед сохранением.'
+                  : extensionNotice
               }}
             </p>
             <template v-if="correcting">
@@ -92,7 +105,7 @@ function refresh(): void {
               v-else
               v-model="days"
               class="mb-3"
-              label="Дней к сроку печати"
+              :label="daysLabel"
               type="number"
               min="1"
               max="365"
@@ -105,9 +118,7 @@ function refresh(): void {
           <ul v-else class="shoot-calendar-groups" aria-label="Группы съёмки" aria-live="polite">
             <li v-for="row in rows" :key="row.group.id" data-testid="shoot-calendar-group">
               <strong>{{ row.group.name }}</strong>
-              <span>{{
-                row.message || 'Печать до ' + (preview(row) || formatMoment(row.calendar?.calendar.closesAt ?? row.group.closesAt))
-              }}</span>
+              <span>{{ rowDeadline(row) }}</span>
             </li>
           </ul>
           <v-alert v-if="!submitted && failed" type="error" variant="tonal" role="alert" class="mt-4">

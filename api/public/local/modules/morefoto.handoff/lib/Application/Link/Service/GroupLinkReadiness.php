@@ -9,14 +9,15 @@ use Morefoto\Handoff\Domain\Link\Repository\GroupLinkRepositoryInterface;
 use Morefoto\Handoff\Domain\Link\Service\LinkReadinessPolicy;
 use Morefoto\Handoff\Domain\Link\ValueObject\LinkFacts;
 use Rebit\Share\Contracts\Access\GroupAccessInterface;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
 use Rebit\Share\Contracts\Commerce\GroupSalesReadinessInterface;
 use Rebit\Share\Contracts\Media\Dto\GroupMaterialsOutputDto;
 use Rebit\Share\Contracts\Media\GroupMaterialsInterface;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryItemOutputDto;
 
 /**
- * Собирает факты готовности группы к передаче ссылки и определяет по эффективным условиям, есть ли в ней печатная продукция.
- * Для команды берёт блокировки медиа и условий, чтобы проверенное состояние не изменилось до фиксации результата.
+ * Собирает готовность группы, эффективный каталог и ревизию действующего календаря для проверки команды.
+ * При записи блокирует медиа и условия, чтобы подтверждённые данные оставались актуальны до фиксации результата.
  */
 final readonly class GroupLinkReadiness
 {
@@ -78,10 +79,12 @@ final readonly class GroupLinkReadiness
                     activeProducts: $sale->activeProducts,
                     salesFingerprint: $sale->fingerprint,
                     pendingRequests: $pending[$group->nativeId] ?? [],
+                    calendarRevision: null === $group->calendar->sentAt ? null : $group->calendarRevision,
                 )),
                 photoCount: $media->readyPhotos,
                 childCount: $media->children,
                 hasPrintProducts: $sale->hasPrintProducts,
+                catalogKind: GalleryCatalogKind::fromActiveProducts($sale->activeProducts, $sale->hasPrintProducts),
             );
         }
 

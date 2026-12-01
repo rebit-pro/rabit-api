@@ -3,6 +3,7 @@ import { isMockApiEnabled } from '@/mocks/config';
 import { refreshStorefront } from '../services/storefront';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { galleryBuys } from '../sales-windows';
+import { GalleryCatalogKind } from '../gallery-catalog-kind';
 import type { GallerySnapshot } from '../../gallery/types';
 import { useCart } from '../composables/useCart';
 import { changeCartLine, clearCart } from '../services/cart';
@@ -75,7 +76,12 @@ async function clear() {
   <v-alert v-else-if="!selling" type="info" variant="tonal" class="mb-5"
     >Приём заказов закрыт. Выбор сохранён; новые заказы сейчас не принимаются.</v-alert
   >
-  <v-alert v-else-if="gallery.state === 'digital'" type="info" variant="tonal" class="mb-5" data-testid="cart-digital-only"
+  <v-alert
+    v-else-if="gallery.state === 'digital' && (gallery.catalogKind === GalleryCatalogKind.WITH_PRINT || droppedPrint)"
+    type="info"
+    variant="tonal"
+    class="mb-5"
+    data-testid="cart-digital-only"
     >Приём заказов на печать завершён — в заказ войдут только электронные фотографии.<template v-if="droppedPrint">
       Печатные позиции убраны из корзины: {{ droppedPrint }}.</template
     ></v-alert
@@ -101,7 +107,7 @@ async function clear() {
       </div>
       <!-- UI-DEC-04: the order is placed right here; the old checkout address leads to this page. -->
       <CheckoutPanel v-if="purchasable && !recovering" class="cart-layout__order" :gallery="gallery" :checkout="checkout" />
-      <CartSummary v-else class="cart-layout__order" :quote="quote" :catalog="catalog" :staff="gallery.audience === 'staff'">
+      <CartSummary v-else class="cart-layout__order" :quote="quote" :catalog="catalog" :gallery="gallery">
         <p class="cart-unavailable" role="status">
           {{ recovering ? 'Сначала проверьте прошлую отправку выше.' : 'Оформление заказов в этой группе пока не открыто.' }}
         </p>

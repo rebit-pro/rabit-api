@@ -1,8 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { isMockApiEnabled } from '@/mocks/config';
+import type { GallerySnapshot } from '../../gallery/types';
 import type { CartQuote, Catalog } from '../types';
 import { money } from '../money';
-defineProps<{ quote: CartQuote; catalog: Catalog; staff: boolean }>();
+import { galleryBuys, sellsKind } from '../sales-windows';
+
+const props = defineProps<{ quote: CartQuote; catalog: Catalog; gallery: Pick<GallerySnapshot, 'audience' | 'state' | 'updating'> }>();
+const showGiftOffer = computed(
+  () =>
+    props.catalog.giftThreshold > 0 &&
+    (props.gallery.audience !== 'staff' || props.catalog.giftForStaff) &&
+    galleryBuys(props.gallery) &&
+    sellsKind(props.gallery.state, 'physical') &&
+    props.catalog.products.some((product) => product.active && product.kind === 'physical')
+);
 </script>
 <template>
   <!-- UI-DEC-04: the total and the action lead; the gift rule follows them in small print. -->
@@ -28,7 +40,7 @@ defineProps<{ quote: CartQuote; catalog: Catalog; staff: boolean }>();
     </dl>
     <p v-if="isMockApiEnabled" class="cart-summary__note">Цены демонстрационные. Настоящие платежи не выполняются.</p>
     <slot />
-    <div v-if="catalog.giftThreshold > 0 && (!staff || catalog.giftForStaff)" class="cart-summary__offer">
+    <div v-if="showGiftOffer" class="cart-summary__offer">
       <v-icon icon="mdi-gift-outline" size="20" />
       <p>
         От {{ money(catalog.giftThreshold) }} печатной продукции для одной серии — электронный комплект в подарок.

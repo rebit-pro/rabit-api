@@ -8,6 +8,8 @@ use Morefoto\Commerce\Application\Conditions\Service\PublishedPrices;
 use Morefoto\Commerce\Application\Conditions\UseCase\GetGroupConditionsUseCase;
 use Morefoto\Commerce\Application\Order\Service\CheckoutAvailability;
 use Morefoto\Commerce\Application\Storefront\Dto\CatalogOutputDto;
+use Morefoto\Commerce\Domain\Catalog\Enum\ProductKind;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
 use Rebit\Share\Contracts\Media\GalleryAccessInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
@@ -26,12 +28,25 @@ final readonly class GetStorefrontCatalogUseCase
         }
         $conditions = $this->conditions->execute($gallery->group->id);
         $products = [];
+        $hasPrintProducts = false;
         foreach ($this->prices->publish($conditions) as $product) {
             if ($product->active) {
                 $products[] = $product;
+                $hasPrintProducts = $hasPrintProducts || ProductKind::PHYSICAL === $product->kind;
             }
         }
 
-        return new CatalogOutputDto($products, $conditions->giftThreshold, $conditions->giftForStaff, $conditions->catalogRevision, $conditions->conditionsRevision, $this->checkout->enabled(), $this->checkout->receiptChannels(), $this->checkout->orderEmail(), $this->checkout->paymentTestMode());
+        return new CatalogOutputDto(
+            products: $products,
+            giftThreshold: $conditions->giftThreshold,
+            giftForStaff: $conditions->giftForStaff,
+            revision: $conditions->catalogRevision,
+            conditionsRevision: $conditions->conditionsRevision,
+            purchaseEnabled: $this->checkout->enabled(),
+            receiptChannels: $this->checkout->receiptChannels(),
+            orderEmail: $this->checkout->orderEmail(),
+            paymentTestMode: $this->checkout->paymentTestMode(),
+            catalogKind: GalleryCatalogKind::fromActiveProducts(\count($products), $hasPrintProducts),
+        );
     }
 }

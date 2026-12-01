@@ -2,17 +2,21 @@
 import { formatMoment } from '../formatters';
 import { formatPhone } from '../../ui/field-values';
 import type { LiveBuyer, OrderPeriod } from '../live/types';
-defineProps<{
-  period: OrderPeriod;
-  buyer: LiveBuyer;
-  childFirstName: string | null;
-  childLastName: string | null;
-}>();
+withDefaults(
+  defineProps<{
+    period: OrderPeriod;
+    showPrintDetails?: boolean;
+    buyer: LiveBuyer;
+    childFirstName: string | null;
+    childLastName: string | null;
+  }>(),
+  { showPrintDetails: true }
+);
 const states = {
   preparing: 'Ещё не открыт',
   scheduled: 'Открытие назначено',
   open: 'Идёт приём заказов',
-  digital: 'Печать закрыта, продаются электронные фото',
+  digital: 'Идёт приём заказов',
   closed: 'Приём закрыт'
 };
 </script>
@@ -22,9 +26,9 @@ const states = {
     <dl>
       <div>
         <dt>Приём заказов</dt>
-        <dd>{{ states[period.state] }}</dd>
+        <dd>{{ showPrintDetails && period.state === 'digital' ? 'Печать закрыта, продаются электронные фото' : states[period.state] }}</dd>
       </div>
-      <div v-if="period.closesAt">
+      <div v-if="showPrintDetails && period.closesAt">
         <dt>Печать</dt>
         <dd>Заказ и оплата до {{ formatMoment(period.closesAt) }} мск</dd>
       </div>
@@ -32,7 +36,7 @@ const states = {
         <dt>Электронные фото</dt>
         <dd>Покупка до {{ formatMoment(period.digitalSalesUntil) }} мск</dd>
       </div>
-      <div v-if="period.deliveryDueAt">
+      <div v-if="showPrintDetails && period.deliveryDueAt">
         <dt>Передача печати</dt>
         <dd>В учреждение до {{ formatMoment(period.deliveryDueAt) }} мск</dd>
       </div>

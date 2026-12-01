@@ -25,5 +25,7 @@ final readonly class ExtendGroupCalendarRequestDto implements RequestDtoInterfac
         public string $authorization,
         #[RequestHeader(name: 'Idempotency-Key')]
         public string $idempotencyKey,
+        public bool $digitalOnly = false,
+        public ?string $expectedCatalogKind = null,
     ) {}
 }

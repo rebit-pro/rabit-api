@@ -1,4 +1,5 @@
 import type { SalesState } from '../commerce/sales-windows.js';
+import type { GalleryCatalogKind } from '../commerce/gallery-catalog-kind.js';
 import type { ManagedPhoto } from '../photos/types.js';
 import type { ScopeSnapshot, StaffRole } from '../types.js';
 export interface LinkEvent {
@@ -80,7 +81,8 @@ export interface LinkGroup {
   /** Digital sales close (T0+14). */
   digitalSalesUntil: string | null;
   deliveryAt: string | null;
-  hasPrintProducts?: boolean;
+  catalogKind?: GalleryCatalogKind | null;
+  digitalExtensionUntil?: string | null;
   extensionClosesAt?: string;
   openingStatus?: 'scheduled' | 'opened' | 'blocked' | 'cancelled' | null;
   scheduledOpenAt?: string | null;

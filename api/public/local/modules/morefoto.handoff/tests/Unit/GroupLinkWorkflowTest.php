@@ -117,14 +117,14 @@ final class GroupLinkWorkflowTest extends TestCase
         $openings = $this->createStub(OpeningScheduleRepositoryInterface::class);
         $this->orders = $this->orders();
         $corrections = $this->corrections($this->directory);
-        $this->read = new GetGroupLinkUseCase($access, $this->directory, $readiness, $this->links, $this->gallery, new LinkPermissionPolicy(), new LinkReadinessPolicy(), $mapper, $clock, $this->orders, new MarkupCorrectionAvailability(), $openings);
+        $this->read = new GetGroupLinkUseCase($access, $this->directory, $readiness, $this->links, $this->gallery, new LinkPermissionPolicy(), new LinkReadinessPolicy(), $mapper, $clock, $this->orders, new MarkupCorrectionAvailability(), $openings, $this->calendar);
         $this->startMarkup = new StartMarkupCorrectionUseCase($transaction, $session, $this->links, $this->orders, $corrections, $mapper);
         $this->finishMarkup = new FinishMarkupCorrectionUseCase($transaction, $session, $this->links, $corrections, $mapper);
         $this->prepare = new PrepareGroupLinkUseCase($transaction, $session, $this->links, $this->gallery, $mapper);
         $this->transmit = new TransmitGroupLinkUseCase($transaction, $session, $this->links, $this->gallery, $this->calendar, new LinkReadinessPolicy(), new LinkDeliveryPolicy(), $mapper, $openings);
         $institutions = $this->createStub(InstitutionAccessInterface::class);
         $institutions->method('assignments')->willReturn([3 => new InstitutionAssignmentOutputDto(curatorId: self::CURATOR, headId: self::HEAD, curatorName: 'Мария Иванова')]);
-        $this->list = new ListGroupLinksUseCase($access, $this->directory, $readiness, $this->links, new LinkPermissionPolicy(), new LinkReadinessPolicy(), $mapper, $institutions, $openings);
+        $this->list = new ListGroupLinksUseCase($access, $this->directory, $readiness, $this->links, new LinkPermissionPolicy(), new LinkReadinessPolicy(), $mapper, $institutions, $openings, $this->calendar);
         $this->correct = new CorrectGroupLinkDateUseCase($transaction, $session, $this->links, $this->gallery, $this->calendar, new LinkDeliveryPolicy(), $mapper, $openings);
     }
 
@@ -226,6 +226,7 @@ final class GroupLinkWorkflowTest extends TestCase
         $signature = $this->read->execute(self::ORGANIZER, self::GROUP)->signature;
         $this->prepare->execute(self::ORGANIZER, self::GROUP, $this->key('b'), new LinkPreparationInputDto(1, $signature));
         $this->transmit->execute(self::ORGANIZER, self::GROUP, $this->key('c'), new LinkTransmissionInputDto(2, $signature, new \DateTimeImmutable('2026-09-22T10:45:00+03:00')));
+        $signature = $this->read->execute(self::CURATOR, self::GROUP)->signature;
         $this->assertCode('FORBIDDEN', 403, fn(): object => $this->correct->execute(self::TEACHER, self::GROUP, $this->key('d'), new LinkCorrectionInputDto(3, $signature, new \DateTimeImmutable('2026-09-22T10:15:00+03:00'), 'Ошибка в дате')));
 
         $corrected = $this->correct->execute(self::CURATOR, self::GROUP, $this->key('e'), new LinkCorrectionInputDto(3, $signature, new \DateTimeImmutable('2026-09-22T10:15:00+03:00'), 'Ошибка в дате'));
@@ -236,6 +237,29 @@ final class GroupLinkWorkflowTest extends TestCase
             [$entry->kind, $entry->reason, $entry->previousSentAt, $entry->previousClosesAt, $entry->actorName],
         );
         self::assertSame('Ошибка в дате', $this->calendar->delivered[1]->reason);
+    }
+
+    public function testCorrectionRejectsAChangedCalendarAndReplaysARecordedCommand(): void
+    {
+        $this->transmitted();
+        $preview = $this->read->execute(self::CURATOR, self::GROUP);
+        $sentAt = new \DateTimeImmutable('2026-09-22T10:00:00+03:00');
+        $reason = 'Уточнено время отправки';
+        $stale = new LinkCorrectionInputDto($preview->revision, $preview->signature, $sentAt, $reason);
+        $key = $this->key('d');
+
+        ++$this->directory->calendarRevision;
+        $this->assertCode('SIGNATURE_CONFLICT', 409, fn(): object => $this->correct->execute(self::CURATOR, self::GROUP, $key, $stale));
+        self::assertCount(1, $this->calendar->delivered);
+
+        $fresh = $this->read->execute(self::CURATOR, self::GROUP);
+        self::assertSame($preview->revision, $fresh->revision);
+        $current = new LinkCorrectionInputDto($fresh->revision, $fresh->signature, $sentAt, $reason);
+        $corrected = $this->correct->execute(self::CURATOR, self::GROUP, $key, $current);
+
+        ++$this->directory->calendarRevision;
+        self::assertEquals($corrected, $this->correct->execute(self::CURATOR, self::GROUP, $key, $current));
+        self::assertCount(2, $this->calendar->delivered);
     }
 
     public function testCuratorPausesSalesForAMarkupCorrectionAndFinishesItWithoutTouchingTheDeadlines(): void
@@ -376,6 +400,7 @@ final class GroupLinkWorkflowTest extends TestCase
         return new class extends \stdClass implements GroupDirectoryInterface {
             public GroupCalendarOutputDto $calendar;
             public ?string $markupCorrectionAt = null;
+            public int $calendarRevision = 1;
 
             /** @var list<GroupDirectoryQueryInputDto> */
             public array $queries = [];
@@ -411,7 +436,7 @@ final class GroupLinkWorkflowTest extends TestCase
 
             private function item(): GroupDirectoryItemOutputDto
             {
-                return new GroupDirectoryItemOutputDto(10, '22345678-abcd-4abc-8abc-123456789abc', 'Солнышко', 'regular', 3, '32345678-abcd-4abc-8abc-123456789abc', 'Сад', 5, '12345678-abcd-4abc-8abc-123456789abc', 'Осень', $this->calendar, $this->markupCorrectionAt);
+                return new GroupDirectoryItemOutputDto(10, '22345678-abcd-4abc-8abc-123456789abc', 'Солнышко', 'regular', 3, '32345678-abcd-4abc-8abc-123456789abc', 'Сад', 5, '12345678-abcd-4abc-8abc-123456789abc', 'Осень', $this->calendar, $this->markupCorrectionAt, $this->calendarRevision);
             }
         };
     }
@@ -432,6 +457,11 @@ final class GroupLinkWorkflowTest extends TestCase
             public function get(string $groupId): CalendarMutationOutputDto
             {
                 throw new \LogicException('Not used by link commands.');
+            }
+
+            public function digitalExtensionDeadlines(array $groupIds): array
+            {
+                return [];
             }
 
             public function confirmLinkSent(CalendarCommandInputDto $input): CalendarMutationOutputDto
@@ -473,7 +503,7 @@ final class GroupLinkWorkflowTest extends TestCase
                 );
                 $this->directory->calendar = $calendar;
 
-                return new CalendarMutationOutputDto($input->groupId, 9, $calendar);
+                return new CalendarMutationOutputDto($input->groupId, ++$this->directory->calendarRevision, $calendar);
             }
         };
     }

@@ -22,6 +22,7 @@ use Morefoto\Handoff\Presentation\Link\Request\Dto\StartMarkupCorrectionRequestD
 use Morefoto\Handoff\Presentation\Link\Request\Dto\TransmitGroupLinkRequestDto;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Rebit\Share\Contracts\Commerce\Enum\GalleryCatalogKind;
 use Rebit\Share\Infrastructure\Controller\Request\StrictRequestValues;
 use Rebit\Share\Infrastructure\Controller\Serializers\CommonSerializer;
 use Rebit\Share\Shared\Exception\HttpException;
@@ -118,14 +119,15 @@ final class GroupLinkContractTest extends TestCase
         $event = ['kind' => 'corrected', 'actorId' => 5, 'actorName' => 'curator', 'at' => '2026-09-22T11:00:00+03:00', 'sentAt' => '2026-09-22T10:15:00+03:00',
             'closesAt' => '2026-09-29T10:15:00+03:00', 'deliveryAt' => '2026-10-06T10:15:00+03:00', 'previousSentAt' => '2026-09-22T10:45:00+03:00',
             'previousClosesAt' => '2026-09-29T10:45:00+03:00', 'previousDeliveryAt' => '2026-10-06T10:45:00+03:00', 'reason' => 'Ошибка в дате'];
-        $detail = new GroupLinkOutputDto(...$summary, galleryToken: str_repeat('f', 64), galleryAlias: 'k3m9x2q7v4', referenceNow: '2026-09-22T08:00:00+00:00', history: [new LinkEventOutputDto(...$event)], markupCorrectable: false);
+        $extended = '2026-10-10T10:45:00+03:00';
+        $detail = new GroupLinkOutputDto(...$summary, galleryToken: str_repeat('f', 64), galleryAlias: 'k3m9x2q7v4', referenceNow: '2026-09-22T08:00:00+00:00', history: [new LinkEventOutputDto(...$event)], markupCorrectable: false, catalogKind: GalleryCatalogKind::WITH_PRINT, digitalExtensionUntil: $extended);
         self::assertSame(
-            $summary + ['galleryToken' => str_repeat('f', 64), 'galleryAlias' => 'k3m9x2q7v4', 'referenceNow' => '2026-09-22T08:00:00+00:00', 'history' => [$event], 'markupCorrectable' => false, 'openingStatus' => null, 'scheduledOpenAt' => null, 'manualSentAt' => null],
+            $summary + ['galleryToken' => str_repeat('f', 64), 'galleryAlias' => 'k3m9x2q7v4', 'referenceNow' => '2026-09-22T08:00:00+00:00', 'history' => [$event], 'markupCorrectable' => false, 'openingStatus' => null, 'scheduledOpenAt' => null, 'manualSentAt' => null, 'catalogKind' => 'print', 'digitalExtensionUntil' => $extended],
             json_decode($serializer->serialize($mapper->detail($detail)), true, 16, JSON_THROW_ON_ERROR),
         );
-        $page = new GroupLinkPageOutputDto([new GroupLinkSummaryOutputDto(...$summary, hasPrintProducts: true, curatorName: 'Мария Иванова')], 1, 25, 1, 1, new GroupLinkCountersOutputDto('2026-09-22T08:00:00+00:00', 2, 1, 3, 0, 1, 1));
+        $page = new GroupLinkPageOutputDto([new GroupLinkSummaryOutputDto(...$summary, hasPrintProducts: true, curatorName: 'Мария Иванова', catalogKind: GalleryCatalogKind::WITH_PRINT, digitalExtensionUntil: $extended)], 1, 25, 1, 1, new GroupLinkCountersOutputDto('2026-09-22T08:00:00+00:00', 2, 1, 3, 0, 1, 1));
         self::assertSame(
-            ['data' => ['items' => [$summary + ['hasPrintProducts' => true, 'curatorName' => 'Мария Иванова', 'openingStatus' => null, 'scheduledOpenAt' => null, 'manualSentAt' => null]]], 'meta' => ['page' => 1, 'pageSize' => 25, 'total' => 1, 'totalPages' => 1, 'summary' => [
+            ['data' => ['items' => [$summary + ['hasPrintProducts' => true, 'curatorName' => 'Мария Иванова', 'openingStatus' => null, 'scheduledOpenAt' => null, 'manualSentAt' => null, 'catalogKind' => 'print', 'digitalExtensionUntil' => $extended]]], 'meta' => ['page' => 1, 'pageSize' => 25, 'total' => 1, 'totalPages' => 1, 'summary' => [
                 'referenceNow' => '2026-09-22T08:00:00+00:00', 'byState' => ['preparing' => 2, 'open' => 1, 'digital' => 3, 'closed' => 0], 'closingSoon' => 1, 'prepared' => 1,
             ]]],
             json_decode($serializer->serialize(['data' => $mapper->list($page), 'meta' => $mapper->meta($page)]), true, 16, JSON_THROW_ON_ERROR),

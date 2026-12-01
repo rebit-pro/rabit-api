@@ -8,6 +8,7 @@ final readonly class GroupDirectoryItemOutputDto
 {
     /**
      * @param null|string $markupCorrectionAt начало исправления разметки (D4), ATOM в зоне группы; null — продажи идут
+     * @param null|int    $calendarRevision   ревизия группы Organization на момент чтения календаря
      */
     public function __construct(
         public int $nativeId,
@@ -22,5 +23,6 @@ final readonly class GroupDirectoryItemOutputDto
         public string $shootName,
         public GroupCalendarOutputDto $calendar,
         public ?string $markupCorrectionAt = null,
+        public ?int $calendarRevision = null,
     ) {}
 }

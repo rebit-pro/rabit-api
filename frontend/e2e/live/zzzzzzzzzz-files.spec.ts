@@ -275,6 +275,9 @@ test('J4-T06, J4-T07, J4-T08, OPS-T01-T03: mixed print and digital keep their se
   const saved = (await body(await page.request.get('/api/v1/public/orders/current', { headers }))).data;
   expect(saved.id).toBe(created.id);
   expect(saved.quote.lines).toMatchObject(expectedLines);
+  await expect(page.getByTestId('order-production-status')).toBeVisible();
+  await expect(page.getByTestId('order-period')).toContainText('Передача печати');
+  await expect(page.getByText('Там же появятся электронные копии печатных кадров.')).toBeVisible();
   Object.assign(record.printCopy, { orderId: created.id, accessKey: created.accessKey });
   save();
   // J4-T07: until the payment is confirmed the print gives no originals.

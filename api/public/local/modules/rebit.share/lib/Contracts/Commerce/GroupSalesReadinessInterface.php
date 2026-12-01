@@ -11,6 +11,7 @@ interface GroupSalesReadinessInterface
 {
     /**
      * Reads with share locks: inside the caller's transaction they hold until commit and block concurrent condition changes.
+     * To also prevent creating the first group override, the caller locks the Organization group before this read.
      *
      * @param list<int> $groupIds native Organization group IDs
      *

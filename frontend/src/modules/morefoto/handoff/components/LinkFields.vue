@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { LinkCommand, LinkGroup, HandoffErrors } from '../types';
-import { calendarDays, closingAfterCorrection, digitalSalesAfter, parseTransmission } from '../rules';
+import { deliveryDeadlines, parseTransmission } from '../rules';
 import { formatMoment, problemText } from '../display';
 import { isMockApiEnabled } from '@/mocks/config';
+import { GalleryCatalogKind } from '../../commerce/gallery-catalog-kind';
 const props = defineProps<{
   command: LinkCommand;
   group: LinkGroup;
@@ -12,8 +13,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [value: Partial<LinkCommand>] }>();
 const sent = computed(() => parseTransmission(props.command.sentAt, props.now));
-const closing = computed(() => (sent.value ? closingAfterCorrection(sent.value, props.group.extensionClosesAt) : null));
-const digital = computed(() => (sent.value && closing.value ? digitalSalesAfter(sent.value, closing.value) : null));
+const deadlines = computed(() => (sent.value ? deliveryDeadlines(sent.value, props.group) : null));
+const digitalOnly = computed(() => props.group.catalogKind === GalleryCatalogKind.DIGITAL);
 </script>
 <template>
   <p class="mb-5">
@@ -51,11 +52,10 @@ const digital = computed(() => (sent.value && closing.value ? digitalSalesAfter(
   </template>
   <template v-else>
     <p class="mb-4">
-      {{
-        command.action === 'manual'
-          ? 'Укажите, когда ссылка действительно была передана родителям. Сроки продаж начнутся с автоматического открытия.'
-          : 'Укажите, когда ссылка действительно была передана родителям. С этого момента печать продаётся 7 календарных дней, электронные фото — 14.'
-      }}
+      Укажите, когда ссылка действительно была передана родителям.
+      <template v-if="command.action === 'manual'">Сроки продаж начнутся с автоматического открытия.</template>
+      <template v-else-if="digitalOnly">Электронные фото доступны 14 календарных дней с даты передачи.</template>
+      <template v-else>С этого момента печать продаётся 7 календарных дней, электронные фото — 14.</template>
     </p>
     <p class="mf-muted mb-5">{{ isMockApiEnabled ? 'Текущее время демонстрации' : 'Текущее время' }}: {{ formatMoment(now) }}.</p>
     <v-text-field
@@ -68,18 +68,27 @@ const digital = computed(() => (sent.value && closing.value ? digitalSalesAfter(
     />
     <div v-if="command.action !== 'manual'" class="handoff-dates mb-5" aria-live="polite">
       <div v-if="command.action === 'correct'">
-        <span>До исправления</span><strong>Печать до {{ formatMoment(group.closesAt) }}</strong
-        ><span>Электронные фото до {{ formatMoment(group.digitalSalesUntil) }}</span
-        ><span>Доставка до {{ formatMoment(group.deliveryAt) }}</span>
+        <span>До исправления</span>
+        <strong v-if="digitalOnly">Электронные фото до {{ formatMoment(group.digitalSalesUntil) }}</strong>
+        <template v-else>
+          <strong>Печать до {{ formatMoment(group.closesAt) }}</strong>
+          <span>Электронные фото до {{ formatMoment(group.digitalSalesUntil) }}</span>
+          <span>Доставка до {{ formatMoment(group.deliveryAt) }}</span>
+        </template>
       </div>
       <div>
-        <span>{{ command.action === 'correct' ? 'После исправления' : 'Сроки' }}</span
-        ><strong>Печать до {{ formatMoment(closing) }}</strong
-        ><span>Электронные фото до {{ formatMoment(digital) }}</span
-        ><span>Доставка до {{ formatMoment(closing ? calendarDays(closing, 7) : null) }}</span>
+        <span>{{ command.action === 'correct' ? 'После исправления' : 'Сроки' }}</span>
+        <strong v-if="digitalOnly">Электронные фото до {{ formatMoment(deadlines?.digitalSalesUntil) }}</strong>
+        <template v-else>
+          <strong>Печать до {{ formatMoment(deadlines?.closesAt) }}</strong>
+          <span>Электронные фото до {{ formatMoment(deadlines?.digitalSalesUntil) }}</span>
+          <span>Доставка до {{ formatMoment(deadlines?.deliveryAt) }}</span>
+        </template>
       </div>
     </div>
-    <p v-if="group.extensionClosesAt" class="mf-muted mb-4">Согласованное продление сохраняется при исправлении даты передачи.</p>
+    <p v-if="group.digitalExtensionUntil || group.extensionClosesAt" class="mf-muted mb-4">
+      Согласованное продление сохраняется при исправлении даты передачи.
+    </p>
     <v-textarea
       v-if="command.action === 'correct'"
       :model-value="command.reason"

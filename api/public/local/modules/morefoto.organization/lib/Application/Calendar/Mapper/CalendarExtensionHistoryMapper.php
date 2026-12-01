@@ -17,8 +17,8 @@ final readonly class CalendarExtensionHistoryMapper
     {
         /** @var array{
          *     days?: ?int,
-         *     before: array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil: ?string, deliveryDueAt: ?string, status: string},
-         *     after: array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil: ?string, deliveryDueAt: ?string, status: string},
+         *     before: array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil?: ?string, deliveryDueAt: ?string, status: string},
+         *     after: array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil?: ?string, deliveryDueAt: ?string, status: string},
          * } $delta */
         $delta = json_decode($row['UF_DELTA'], true, 512, JSON_THROW_ON_ERROR);
         $at = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $row['UF_OCCURRED_AT'], new \DateTimeZone('UTC'));
@@ -36,14 +36,14 @@ final readonly class CalendarExtensionHistoryMapper
         );
     }
 
-    /** @param array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil: ?string, deliveryDueAt: ?string, status: string} $value */
+    /** @param array{timezone: string, sentAt: ?string, closesAt: ?string, digitalSalesUntil?: ?string, deliveryDueAt: ?string, status: string} $value */
     private function calendar(array $value): GroupCalendarOutputDto
     {
         return new GroupCalendarOutputDto(
             timezone: $value['timezone'],
             sentAt: $value['sentAt'],
             closesAt: $value['closesAt'],
-            digitalSalesUntil: $value['digitalSalesUntil'],
+            digitalSalesUntil: $value['digitalSalesUntil'] ?? null,
             deliveryDueAt: $value['deliveryDueAt'],
             status: $value['status'],
         );

@@ -19,5 +19,6 @@ final readonly class StorefrontCatalogResultDto implements ResponseDtoInterface
         public int $conditionsRevision,
         public array $capabilities,
         public ?string $purchaseTerms,
+        public ?string $catalogKind = null,
     ) {}
 }

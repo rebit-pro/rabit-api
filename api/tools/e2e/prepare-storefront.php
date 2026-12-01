@@ -45,7 +45,7 @@ $lifecycle = $services->get(GalleryCapabilityLifecycle::class);
 $mutations = $services->get(MediaMutationRepository::class);
 $output = [];
 /** A real photo of the group: stored privately and rendered like the media worker does; a distinct colour keeps its digest unique in the shoot. */
-$addPhoto = static function(int $group, string $name, int $red) use ($connection, $services, $shoot, $shootUuid): array {
+$addPhoto = static function(int $group, string $name, int $red, int $shoot, string $shootUuid) use ($connection, $services): array {
     $image = imagecreatetruecolor(640, 480);
     if (!$image instanceof GdImage) {
         throw new RuntimeException('Cannot create fixture image.');
@@ -68,7 +68,7 @@ $addPhoto = static function(int $group, string $name, int $red) use ($connection
     return ['id' => (int)$row['ID'], 'photoId' => $photoId, 'sha256' => $photo->fingerprint];
 };
 /** An open group: print sales for seven days, digital sales for fourteen. */
-$addGroup = static function(string $state, string $calendar) use ($connection, $shoot): array {
+$addGroup = static function(string $state, string $calendar, int $shoot) use ($connection): array {
     $groupUuid = Uuid::uuid4()->toString();
     $connection->queryExecute("INSERT INTO b_hlbd_mf_group(UF_PUBLIC_ID,UF_SHOOT_ID,UF_NAME,UF_KIND,UF_TIMEZONE,UF_SENT_AT,UF_CLOSES_AT,UF_DIGITAL_SALES_UNTIL,UF_DELIVERY_DUE_AT,UF_REVISION,UF_CREATED_AT,UF_UPDATED_AT)
         VALUES('{$groupUuid}',{$shoot},'E4 {$state}','regular','Europe/Moscow',{$calendar},1,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
@@ -83,8 +83,8 @@ foreach (['open', 'preparing', 'closed', 'revoked', 'digital', 'markup', 'markup
         'digital' => 'UTC_TIMESTAMP()-INTERVAL 8 DAY,UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP()+INTERVAL 6 DAY,UTC_TIMESTAMP()+INTERVAL 6 DAY',
         'closed' => 'UTC_TIMESTAMP()-INTERVAL 15 DAY,UTC_TIMESTAMP()-INTERVAL 8 DAY,UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP()-INTERVAL 1 DAY',
         default => 'UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 7 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY',
-    });
-    $photo = $addPhoto($group, 'e4-' . $index, 80 + 30 * $index);
+    }, $shoot);
+    $photo = $addPhoto($group, 'e4-' . $index, 80 + 30 * $index, $shoot, $shootUuid);
     foreach (['A', 'B'] as $code) {
         $child = $mutations->child($shoot, $group, $code);
         $mutations->assign($child['id'], [$photo['id']]);
@@ -98,13 +98,34 @@ foreach (['open', 'preparing', 'closed', 'revoked', 'digital', 'markup', 'markup
     $output[$state] = ['token' => $key->token, 'alias' => $key->alias, 'groupId' => $groupUuid, 'photoId' => $photo['photoId'], 'sha256' => $photo['sha256']];
 }
 // J4: two frames per child; the browser prints A1 past the gift threshold and B1 once below it, so B2 stays a neighbour.
-[$group, $groupUuid] = $addGroup('print', 'UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 7 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY');
+[$group, $groupUuid] = $addGroup('print', 'UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL 7 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY,UTC_TIMESTAMP()+INTERVAL 14 DAY', $shoot);
 $frames = [];
 foreach (['A1' => 'A', 'A2' => 'A', 'B1' => 'B', 'B2' => 'B'] as $frame => $code) {
-    $photo = $addPhoto($group, 'e4-print-' . $frame, 35 + 30 * count($frames));
+    $photo = $addPhoto($group, 'e4-print-' . $frame, 35 + 30 * count($frames), $shoot, $shootUuid);
     $mutations->assign($mutations->child($shoot, $group, $code)['id'], [$photo['id']]);
     $frames[$frame] = ['photoId' => $photo['photoId'], 'sha256' => $photo['sha256']];
 }
 $output['print'] = ['token' => $lifecycle->issue($groupUuid)->token, 'groupId' => $groupUuid, 'frames' => $frames];
+
+// An independent shoot for digital-only checkout and extensions, in both calendar phases.
+$digitalShootId = Uuid::uuid4()->toString();
+$connection->queryExecute("INSERT INTO b_hlbd_mf_shoot(UF_PUBLIC_ID,UF_INSTITUTION_ID,UF_NAME,UF_DATE,UF_REVISION,UF_CREATED_AT,UF_UPDATED_AT)
+    VALUES('{$digitalShootId}',{$institution},'E4 Электронная съёмка',NULL,1,UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+$digitalShoot = (int)$connection->getInsertedId();
+$output['electronic'] = ['shootId' => $digitalShootId];
+$minute = "TIMESTAMP(DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-%d %H:%i:00'))";
+foreach ([
+    'open' => "{$minute}-INTERVAL 4 DAY,{$minute}+INTERVAL 3 DAY,{$minute}+INTERVAL 10 DAY,{$minute}+INTERVAL 10 DAY",
+    'digital' => 'UTC_TIMESTAMP()-INTERVAL 8 DAY,UTC_TIMESTAMP()-INTERVAL 1 DAY,UTC_TIMESTAMP()+INTERVAL 6 DAY,UTC_TIMESTAMP()+INTERVAL 6 DAY',
+] as $phase => $calendar) {
+    [$group, $groupUuid] = $addGroup('электронная ' . $phase, $calendar, $digitalShoot);
+    $photo = $addPhoto($group, 'e4-electronic-' . $phase, 'open' === $phase ? 43 : 108, $digitalShoot, $digitalShootId);
+    $mutations->assign($mutations->child($digitalShoot, $group, 'A')['id'], [$photo['id']]);
+    $key = $lifecycle->issue($groupUuid);
+    if ('open' === $phase) {
+        $connection->queryExecute("UPDATE mf_gallery_capability SET CREATED_AT=UTC_TIMESTAMP()-INTERVAL 5 DAY WHERE GROUP_PUBLIC_ID='{$groupUuid}'");
+    }
+    $output['electronic'][$phase] = ['token' => $key->token, 'groupId' => $groupUuid];
+}
 file_put_contents('/runtime/e4-fixture.json', json_encode($output, JSON_THROW_ON_ERROR));
 echo "E4 real media and capability fixture prepared.\n";
