@@ -20,6 +20,7 @@ return static function(RoutingConfigurator $routes): void {
     $routes->get('/api/v1/public/orders/current', [OrderController::class, 'currentAction']);
     $routes->get('/api/v1/orders', [StaffOrderController::class, 'listAction']);
     $routes->get('/api/v1/orders/{order_id}', [StaffOrderController::class, 'detailAction']);
+    $routes->post('/api/v1/orders/{order_id}/buyer-link', [StaffOrderController::class, 'buyerLinkAction']);
     $routes->delete('/api/v1/orders/{order_id}', [StaffOrderRemovalController::class, 'deleteAction']);
     $routes->get('/api/v1/catalog/products', [CatalogController::class, 'listAction']);
     $routes->post('/api/v1/catalog/products', [CatalogController::class, 'createAction']);

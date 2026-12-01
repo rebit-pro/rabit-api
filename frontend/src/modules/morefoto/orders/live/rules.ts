@@ -281,6 +281,14 @@ export function staffOrderError(problem: ApiProblem): string {
   return 'Сервер не вернул заказы. Повторите попытку.';
 }
 
+export function staffBuyerLinkError(problem: ApiProblem): string {
+  if (problem.status === 403) return 'Копировать ссылку может только организатор.';
+  if (problem.code === 'ORDER_LINK_EXPIRED') return 'Срок действия ссылки на заказ истёк.';
+  if (problem.code === 'ORDER_LINK_UNAVAILABLE') return 'Ссылка на этот заказ сейчас недоступна.';
+  if (problem.network || problem.status === 404 || problem.code === 'ACCESS_CHANGED') return staffOrderError(problem);
+  return 'Не удалось получить ссылку на заказ. Повторите попытку.';
+}
+
 /** Why an order stayed after «Удалить» (#92 DEC-02): money received or still possible keeps it. */
 export function orderRemovalError(problem: ApiProblem): string {
   if (problem.network) return 'нет ответа сервера — обновите список';

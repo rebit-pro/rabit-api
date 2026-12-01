@@ -18,6 +18,7 @@ import MfDistribution from '@/components/viz/MfDistribution.vue';
 import { plural } from '@/components/viz/measures';
 import { CHART_CATEGORY } from '../../ui/chartPalette';
 import StaffOrderTable from './StaffOrderTable.vue';
+import StaffOrderBuyerLink from './StaffOrderBuyerLink.vue';
 import UiRemoveDialog from '../../ui/components/UiRemoveDialog.vue';
 import UiBulkNotice from '../../ui/components/UiBulkNotice.vue';
 import { bulkNotice, runEach, type BulkNotice } from '../../ui/removal';
@@ -73,7 +74,7 @@ function select(ids: string[]): void {
   selected.value = ids;
 }
 const more = shallowRef(!!(filters.shootId || filters.groupId || filters.dateFrom || filters.dateTo));
-const canRemove = computed(() => !!auth.user?.permissions?.includes('organization.manage'));
+const canManageOrders = computed(() => !!auth.user?.permissions?.includes('organization.manage'));
 const removal = shallowRef<StaffOrder[] | null>(null);
 const skipped = shallowRef(0);
 const removing = shallowRef(false);
@@ -129,7 +130,7 @@ function lastDays(days: number): void {
     <div>
       <p class="mf-eyebrow">РАБОТА С УЧРЕЖДЕНИЕМ</p>
       <h1>{{ orderId ? 'Заказ' : 'Заказы' }}</h1>
-      <p class="mf-muted">Заказы покупателей в вашей области. Ключи доступа покупателей здесь не показываются.</p>
+      <p class="mf-muted">Заказы покупателей в вашей области.</p>
     </div>
   </header>
   <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert"
@@ -144,6 +145,12 @@ function lastDays(days: number): void {
           <h2 data-testid="staff-order-number">{{ card.number }}</h2>
           <p class="mf-muted">{{ card.institutionName }} · {{ card.shootName }} · {{ card.groupName }}</p>
           <p class="mf-muted">Создан {{ formatMoment(card.createdAt) }} мск</p>
+          <StaffOrderBuyerLink
+            v-if="canManageOrders && card.paymentStatus === 'paid' && !card.latePayment"
+            :key="card.id"
+            :order-id="card.id"
+            class="mt-3"
+          />
         </div>
         <div class="staff-order__state">
           <strong>{{ money(card.quote.total) }}</strong>
@@ -152,7 +159,7 @@ function lastDays(days: number): void {
           <MfStatus v-if="card.latePayment" tone="warning" data-testid="staff-order-late">Поздняя оплата</MfStatus>
           <RouterLink :to="{ path: '/cabinet/payments', query: { orderNumber: card.number } }" class="mf-muted">Платежи заказа</RouterLink>
           <v-btn
-            v-if="canRemove && (card.paymentStatus === 'unpaid' || card.paymentStatus === 'declined')"
+            v-if="canManageOrders && (card.paymentStatus === 'unpaid' || card.paymentStatus === 'declined')"
             color="error"
             variant="text"
             density="compact"
@@ -275,7 +282,7 @@ function lastDays(days: number): void {
       :page-size="view.pageSize"
       :sort="view.sort"
       :loading="loading"
-      :can-remove="canRemove"
+      :can-remove="canManageOrders"
       :query="route.query"
       @update:selected="select"
       @sort="apply(1, { sort: $event })"

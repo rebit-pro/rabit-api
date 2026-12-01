@@ -317,6 +317,15 @@ test('E5: staff see orders only in their scope', async ({ page, browser, baseURL
   expect(card.period.groupId).toBe(fixture.open.groupId);
   expect(card.correctionPhotos.map((photo: { code: string }) => photo.code)).toContain('A001');
   expect(JSON.stringify(card)).not.toMatch(/accessKey|galleryToken/);
+  const orderPath = '/api/v1/orders/' + secrets.orderIds[0];
+  expect((await body(await page.request.post(orderPath + '/buyer-link', { headers: organizer, data: {} }), 409)).error.code).toBe(
+    'ORDER_LINK_UNAVAILABLE'
+  );
+  const missingLink = '/api/v1/orders/' + crypto.randomUUID() + '/buyer-link';
+  expect((await body(await page.request.post(missingLink, { headers: organizer, data: {} }), 404)).error.code).toBe('ORDER_NOT_FOUND');
+  await page.goto('/cabinet/orders/' + secrets.orderIds[0]);
+  await expect(page.getByTestId('staff-order-number')).toHaveText(number);
+  await expect(page.getByRole('button', { name: 'Скопировать ссылку', exact: true })).toHaveCount(0);
 
   await asStaff(browser, baseURL, 'curator', async (viewer) => {
     const curator = await auth(viewer);

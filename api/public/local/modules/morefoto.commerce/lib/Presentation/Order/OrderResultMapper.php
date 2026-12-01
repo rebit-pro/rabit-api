@@ -15,11 +15,13 @@ use Morefoto\Commerce\Presentation\Order\Dto\BuyerOrderResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\CreatedOrderResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\OrderBuyerResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\OrderPeriodResultDto;
+use Morefoto\Commerce\Presentation\Order\Dto\StaffOrderBuyerLinkResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\StaffOrderDetailResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\StaffOrderListResultDto;
 use Morefoto\Commerce\Presentation\Order\Dto\StaffOrderResultDto;
+use Rebit\Share\Contracts\Commerce\Dto\OrderEmailLinkOutputDto;
 
-/** Покупательская проекция не содержит ID учреждения/съёмки; служебные — личного ключа и ссылки галереи. */
+/** Собирает ответы заказов; личная ссылка для организатора формируется отдельно от списка и карточки. */
 final readonly class OrderResultMapper
 {
     public function created(CreatedOrderOutputDto $output): CreatedOrderResultDto
@@ -140,6 +142,11 @@ final readonly class OrderResultMapper
             childFirstName: $order->childFirstName,
             childLastName: $order->childLastName,
         );
+    }
+
+    public function staffBuyerLink(OrderEmailLinkOutputDto $output): StaffOrderBuyerLinkResultDto
+    {
+        return new StaffOrderBuyerLinkResultDto('/orders/access/' . $output->key);
     }
 
     private function staff(OrderOutputDto $order): StaffOrderResultDto

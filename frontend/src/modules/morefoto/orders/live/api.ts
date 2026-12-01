@@ -34,6 +34,9 @@ export const liveOrdersApi = {
   async detail(orderId: string): Promise<StaffOrderCard> {
     return (await api.get<StaffOrderCard>('/api/v1/orders/' + encodeURIComponent(orderId))).data;
   },
+  async buyerLink(orderId: string, signal: AbortSignal): Promise<{ url: string }> {
+    return (await api.post<{ url: string }>('/api/v1/orders/' + encodeURIComponent(orderId) + '/buyer-link', {}, { signal })).data;
+  },
   async remove(orderId: string): Promise<void> {
     await api.delete('/api/v1/orders/' + encodeURIComponent(orderId));
   }
