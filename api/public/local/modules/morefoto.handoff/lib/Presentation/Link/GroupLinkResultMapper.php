@@ -116,6 +116,7 @@ final readonly class GroupLinkResultMapper
             photoCount: $output->photoCount,
             childCount: $output->childCount,
             markupCorrectionAt: $output->markupCorrectionAt,
+            hasPrintProducts: $output->hasPrintProducts,
             curatorName: $output->curatorName,
             openingStatus: $output->openingStatus,
             scheduledOpenAt: $output->scheduledOpenAt,

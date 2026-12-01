@@ -18,9 +18,9 @@ use Rebit\Share\Contracts\Media\OriginalFilesInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
- * Собирает один ZIP учреждения по сохранённым заданиям, повторяя серверную проверку календаря до публикации.
- * Каждая аренда пишет отдельный файл; только действующий владелец публикует его, пропавший оригинал даёт ошибку.
- * Перед пересборкой удаляет прежний ZIP по сохранённому пути, который остаётся доступен для повтора при сбое очистки.
+ * Собирает ZIP учреждения или съёмки по сохранённым заданиям и повторно проверяет календарь до публикации.
+ * Записывает отдельный файл для каждой аренды и публикует его только при действующей аренде.
+ * Перед пересборкой удаляет прежний ZIP по сохранённому пути, чтобы очистку можно было повторить после сбоя.
  */
 final readonly class InstitutionArchiveBuilder
 {
@@ -40,7 +40,7 @@ final readonly class InstitutionArchiveBuilder
     public function build(InstitutionArchive $due): bool
     {
         $owner = $this->ids->uuid();
-        $path = $this->storage->archivePath($due->institutionPublicId, $owner);
+        $path = $this->storage->archivePath($due->shootId ?? $due->institutionPublicId, $owner);
         $now = $this->clock->now();
         if (!$this->archives->claim($due->publicId, $owner, $path, $now, $this->policy->leaseUntil($now))) {
             return false;

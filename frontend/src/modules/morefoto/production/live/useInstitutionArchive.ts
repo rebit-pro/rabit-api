@@ -2,14 +2,14 @@ import { isAxiosError } from 'axios';
 import { onScopeDispose, shallowRef } from 'vue';
 import { archiveErrorText, archiveHref } from './archive-rules';
 import { institutionArchiveApi } from './institution-archive-api';
-import { institutionArchiveError } from './institution-archive-rules';
-import type { InstitutionArchiveVersion, InstitutionPrintArchive } from './institution-archive-types';
+import { archivePreparationNotice, institutionArchiveError } from './institution-archive-rules';
+import type { InstitutionArchiveVersion, InstitutionPrintArchive, PrintArchiveTarget } from './institution-archive-types';
 
-function problem(cause: unknown): string {
+function problem(cause: unknown, shoot: boolean): string {
   if (!isAxiosError(cause)) return 'Не удалось выполнить действие. Обновите состояние архива.';
   const code = (cause.response?.data as { error?: { code?: string } } | undefined)?.error?.code;
   return (
-    institutionArchiveError(code) ??
+    institutionArchiveError(code, shoot) ??
     archiveErrorText({
       network: !cause.response,
       status: cause.response?.status,
@@ -18,7 +18,7 @@ function problem(cause: unknown): string {
   );
 }
 
-/** State belongs to one dialog session; stale loads and commands never replace another institution's answer. */
+/** Состояние архива относится к одному открытому диалогу учреждения или съёмки. */
 export function useInstitutionArchive() {
   const archive = shallowRef<InstitutionPrintArchive | null>(null);
   const loading = shallowRef(false);
@@ -26,7 +26,7 @@ export function useInstitutionArchive() {
   const error = shallowRef('');
   const notice = shallowRef('');
   const keys = new Map<string, string>();
-  let institutionId = '';
+  let target: PrintArchiveTarget | null = null;
   let session = 0;
   let request = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,52 +35,55 @@ export function useInstitutionArchive() {
     timer = undefined;
   }
   async function load(): Promise<void> {
-    if (!institutionId) return;
+    if (!target) return;
     const epoch = session;
     const sequence = ++request;
-    const id = institutionId;
+    const current = target;
     stop();
     loading.value = true;
     try {
-      const output = await institutionArchiveApi.get(id);
+      const output = await institutionArchiveApi.get(current);
       if (epoch !== session || sequence !== request) return;
       archive.value = output;
       error.value = '';
       // Poll the next automatic release as well as an active build; a new shoot must not hide an earlier ready ZIP.
-      if (output.state === 'open' || output.state === 'scheduled' || output.versions.some((version) => version.status === 'pending')) {
+      if (
+        (current.type === 'institution' && (output.state === 'open' || output.state === 'scheduled')) ||
+        output.versions.some((version) => version.status === 'pending')
+      ) {
         timer = setTimeout(() => void load(), 4000);
       }
     } catch (cause) {
-      if (epoch === session && sequence === request) error.value = problem(cause);
+      if (epoch === session && sequence === request) error.value = problem(cause, current.type === 'shoot');
     } finally {
       if (epoch === session && sequence === request) loading.value = false;
     }
   }
   function close(): void {
     ++session;
-    institutionId = '';
+    target = null;
     stop();
     busy.value = '';
   }
-  function open(id: string): void {
+  function open(archiveTarget: PrintArchiveTarget): void {
     close();
-    institutionId = id;
+    target = archiveTarget;
     archive.value = null;
     error.value = '';
     notice.value = '';
     void load();
   }
-  async function run(action: string, operation: () => Promise<unknown>, message: string): Promise<void> {
+  async function run<T>(action: string, operation: () => Promise<T>, message: string | ((result: T) => string)): Promise<void> {
     if (busy.value) return;
     const epoch = session;
     busy.value = action;
     notice.value = '';
     error.value = '';
     try {
-      await operation();
-      if (epoch === session) notice.value = message;
+      const result = await operation();
+      if (epoch === session) notice.value = typeof message === 'string' ? message : message(result);
     } catch (cause) {
-      if (epoch === session) error.value = problem(cause);
+      if (epoch === session) error.value = problem(cause, target?.type === 'shoot');
     } finally {
       if (epoch === session) {
         busy.value = '';
@@ -91,17 +94,28 @@ export function useInstitutionArchive() {
       }
     }
   }
-  async function command(id: string, send: (key: string) => Promise<unknown>): Promise<void> {
+  async function command<T>(id: string, send: (key: string) => Promise<T>): Promise<T> {
     const key = keys.get(id) ?? crypto.randomUUID().replace(/-/g, '');
     keys.set(id, key);
-    await send(key);
+    const result = await send(key);
     keys.delete(id);
+    return result;
   }
-  function supplement(): Promise<void> {
-    const id = institutionId;
-    return run(
+  async function prepare(): Promise<void> {
+    const current = target;
+    if (current?.type !== 'shoot') return;
+    await run(
+      'prepare',
+      () => command('prepare:' + current.id, (key) => institutionArchiveApi.prepare(current, key)),
+      (version) => archivePreparationNotice(version.status)
+    );
+  }
+  async function supplement(): Promise<void> {
+    const current = target;
+    if (!current) return;
+    await run(
       'supplement',
-      () => command('supplement:' + id, (key) => institutionArchiveApi.supplement(id, key)),
+      () => command('supplement:' + current.type + ':' + current.id, (key) => institutionArchiveApi.supplement(current, key)),
       'Дополнение поставлено на сборку. Оно содержит только новые позиции.'
     );
   }
@@ -126,13 +140,14 @@ export function useInstitutionArchive() {
     );
   }
   function manifest(version: InstitutionArchiveVersion): Promise<void> {
+    const prefix = target?.type === 'shoot' ? 'shoot' : 'institution';
     return run(
       'csv:' + version.id,
       async () => {
         const url = URL.createObjectURL(await institutionArchiveApi.manifest(version.id));
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = 'institution-print-v' + version.number + '.csv';
+        anchor.download = prefix + '-print-v' + version.number + '.csv';
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
@@ -149,6 +164,7 @@ export function useInstitutionArchive() {
     open,
     close,
     load,
+    prepare,
     supplement,
     renew,
     download,

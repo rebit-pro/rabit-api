@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { test, expect, type APIResponse, type Page } from '@playwright/test';
+import { test, expect, type APIResponse, type Page, type Response, type TestInfo } from '@playwright/test';
 import { login, token } from './helpers.js';
+import { moscow } from './f2-links.js';
 
 // L1: the print archive of the J4 paid print order. The spec runs last in group B: closing print sales of the J4 group
 // must not change any other scenario. The stand has no cron, so the runner closes the sales and runs the archive on request.
@@ -28,7 +29,7 @@ const production = '/api/v1/groups/' + groupId + '/production';
 const key = () => crypto.randomUUID().replace(/-/g, '');
 let requests = 0;
 
-async function body(response: APIResponse, status = 200) {
+async function body(response: APIResponse | Response, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
   return response.json();
 }
@@ -46,6 +47,7 @@ async function stand(
     | 'institution-setup'
     | 'institution-run'
     | 'institution-add-open'
+    | 'institution-add-open-with-calendar'
     | 'institution-close-new'
     | 'institution-revoke'
     | 'institution-grant'
@@ -70,6 +72,180 @@ async function openDialog(page: Page) {
   const dialog = page.getByTestId('print-archive');
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+async function shootMenu(page: Page, shootId: string): Promise<void> {
+  await page
+    .locator('[data-row-id="' + shootId + '"]')
+    .filter({ visible: true })
+    .getByRole('button', { name: /^Действия: / })
+    .click();
+}
+
+async function checkShootCalendars(page: Page, fixture: Record<string, unknown>, testInfo: TestInfo) {
+  const shootId = String(fixture.newShootId);
+  const first = (fixture.newGroup as { id: string }).id;
+  const second = (fixture.calendarGroup as { id: string }).id;
+  const closed = String(fixture.closedCalendarGroup);
+  const calendar = async (id: string) =>
+    (await body(await page.request.get('/api/v1/groups/' + id + '/calendar', { headers: await bearer(page) }))).data.calendar;
+  const closedBefore = await calendar(closed);
+  const unrelated = String((fixture.groups as { id: string }[])[0]!.id);
+  const unrelatedBefore = await calendar(unrelated);
+  await page.goto('/cabinet/links?shoot=' + shootId);
+  await page.getByLabel('Съёмка, учреждение или группа', { exact: true }).fill('Новая группа архива');
+  await shootMenu(page, shootId);
+  await page.getByRole('button', { name: 'Исправить дату передачи', exact: true }).click();
+  const dialog = page.getByTestId('shoot-calendar-dialog');
+  await expect(dialog.getByTestId('shoot-calendar-group')).toHaveCount(3);
+  const sentAt = moscow(Date.now() - 3 * 86400000);
+  await dialog.getByLabel('Дата и время передачи (МСК)').fill(sentAt);
+  await dialog.getByLabel('Причина исправления').fill('Уточнили дату отправки общей ссылки');
+  await dialog.getByLabel('Подтверждаю изменения для указанных групп').check();
+  await dialog.screenshot({ path: testInfo.outputPath('shoot-correction-desktop.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: 'Исправить дату передачи (2 группы)', exact: true }).click();
+  await expect(dialog.getByText('Дата исправлена', { exact: true })).toHaveCount(2);
+  await expect(dialog.getByText('Приём заказов на печать закрыт', { exact: true })).toBeVisible();
+  const before = await Promise.all([calendar(first), calendar(second)]);
+  expect(before.map((item) => item.sentAt)).toEqual([sentAt + ':00+03:00', sentAt + ':00+03:00']);
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shootMenu(page, shootId);
+  await page.getByRole('button', { name: 'Продлить галерею', exact: true }).click();
+  await dialog.getByLabel('Дней к сроку печати').fill('2');
+  await dialog.getByLabel('Подтверждаю изменения для указанных групп').check();
+  await dialog.screenshot({ path: testInfo.outputPath('shoot-extension-mobile.png'), animations: 'disabled' });
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const extensionPath = '/api/v1/groups/' + second + '/calendar-extensions';
+  await page.route(
+    '**' + extensionPath,
+    async (route) => {
+      const { revision } = route.request().postDataJSON() as { revision: number };
+      await body(
+        await page.request.post(extensionPath, {
+          headers: await bearer(page),
+          data: { revision, days: 1, confirmed: true }
+        })
+      );
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await dialog.getByRole('button', { name: 'Продлить галерею (2 группы)', exact: true }).click();
+  await expect(dialog.getByText('Срок продлён', { exact: true })).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Обновить группы с конфликтом' }).click();
+  const extendOne = dialog.getByRole('button', { name: 'Продлить галерею (1 группа)', exact: true });
+  await expect(extendOne).toBeDisabled();
+  await dialog.getByLabel('Подтверждаю изменения для указанных групп').check();
+
+  // Lose the response after the refreshed command commits. The second retry must keep its original key.
+  await page.route(
+    '**' + extensionPath,
+    async (route) => {
+      const saved = await route.fetch();
+      expect(saved.status()).toBe(200);
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await extendOne.click();
+  await dialog.getByRole('button', { name: 'Повторить запрос' }).click();
+  await expect(dialog.getByText('Срок продлён', { exact: true })).toHaveCount(2);
+  const after = await Promise.all([calendar(first), calendar(second)]);
+  expect(after.map((item, index) => Date.parse(item.closesAt) - Date.parse(before[index].closesAt))).toEqual([2 * 86400000, 3 * 86400000]);
+  expect(await calendar(closed)).toEqual(closedBefore);
+  expect(await calendar(unrelated)).toEqual(unrelatedBefore);
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+  await shootMenu(page, shootId);
+  await page.getByRole('link', { name: 'К фотографиям', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp('/shoots/' + shootId + '/photos(?:\\?|$)'));
+}
+
+async function checkPrintMenuVisibility(page: Page, fixture: Record<string, unknown>): Promise<void> {
+  const shootId = String(fixture.newShootId);
+  const first = (fixture.newGroup as { id: string }).id;
+  const second = (fixture.calendarGroup as { id: string }).id;
+  const closed = String(fixture.closedCalendarGroup);
+  async function digitalOnly(id: string) {
+    const path = '/api/v1/groups/' + id + '/conditions';
+    const headers = await bearer(page);
+    const { data } = await body(await page.request.get(path, { headers }));
+    const products = data.products as { id: string; kind: string; price: number; active: boolean; staffDiscount: boolean }[];
+    expect(products.some((product) => product.kind === 'digital' && product.active)).toBe(true);
+    await body(
+      await page.request.put(path, {
+        headers,
+        data: {
+          revision: data.revision,
+          catalogRevision: data.catalogRevision,
+          conditionsRevision: data.conditionsRevision,
+          inherit: false,
+          giftEnabled: false,
+          giftThreshold: 0,
+          giftForStaff: false,
+          products: products.map(({ id, kind, price, active, staffDiscount }) => ({
+            id,
+            price,
+            active: kind === 'digital' && active,
+            staffDiscount
+          }))
+        }
+      })
+    );
+  }
+
+  await digitalOnly(first);
+  await page.goto('/cabinet/links?shoot=' + shootId);
+  await page.getByLabel('Съёмка, учреждение или группа', { exact: true }).fill('Новая группа архива');
+  const menu = page.locator('.links-menu').filter({ visible: true });
+  await shootMenu(page, first);
+  await expect(menu).toBeVisible();
+  await expect(menu.getByTestId('links-print-archive-open')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await shootMenu(page, shootId);
+  await expect(menu.getByTestId('links-shoot-print-archive-open')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await digitalOnly(second);
+  await digitalOnly(closed);
+  await page.reload();
+  await shootMenu(page, shootId);
+  await expect(menu).toBeVisible();
+  await expect(menu.getByTestId('links-shoot-print-archive-open')).toHaveCount(0);
+}
+
+async function checkShootArchive(page: Page, shootId: string, openShootId: string, testInfo: TestInfo): Promise<string> {
+  const endpoint = '/api/v1/shoots/' + shootId + '/production';
+  const openEndpoint = '/api/v1/shoots/' + openShootId + '/production/archives';
+  expect((await body(await page.request.post(openEndpoint, { headers: await bearer(page) }), 409)).error.code).toBe('PRINT_SALES_OPEN');
+  await page.goto('/cabinet/links?shoot=' + shootId);
+  await shootMenu(page, shootId);
+  await page.getByTestId('links-shoot-print-archive-open').click();
+  const dialog = page.getByTestId('shoot-print-archive');
+  const requested = page.waitForRequest((request) => request.url().endsWith(endpoint + '/archives') && request.method() === 'POST');
+  const prepared = page.waitForResponse(
+    (response) => response.url().endsWith(endpoint + '/archives') && response.request().method() === 'POST'
+  );
+  await dialog.getByRole('button', { name: 'Подготовить архив', exact: true }).click();
+  const request = await requested;
+  const output = (await body(await prepared)).data as { id: string; status: string };
+  expect(output.status).toBe('pending');
+  await stand('institution-run');
+  await expect(dialog.getByTestId('institution-archive-download')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Закрыть', exact: true })).toBeInViewport();
+  await dialog.screenshot({ path: testInfo.outputPath('shoot-print-archive-mobile.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await dialog.screenshot({ path: testInfo.outputPath('shoot-print-archive-desktop.png'), animations: 'disabled' });
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByTestId('institution-archive-download').click()]);
+  expect(download.suggestedFilename()).toBe('shoot-print-' + shootId.slice(0, 8) + '-v1.zip');
+  const zip = readFileSync(await download.path());
+  expect(zip.includes(Buffer.from('Первая съёмка архива/Группа архива 1/'))).toBe(true);
+  expect(zip.includes(Buffer.from('Первая съёмка архива/Группа архива 2/'))).toBe(true);
+  expect(zip.includes(Buffer.from('Новая группа архива/'))).toBe(false);
+  const headers = await bearer(page, request.headers()['idempotency-key']);
+  expect((await body(await page.request.post(endpoint + '/archives', { headers }))).data.id).toBe(output.id);
+  expect((await body(await page.request.get(endpoint, { headers }))).data.versions).toHaveLength(1);
+  return output.id;
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -274,7 +450,7 @@ test('T09–T13/T15 institution: cumulative ZIP, previous download during a new 
   expect(firstZip.includes(Buffer.from('Архив учреждения E2E/Группа архива 1/'))).toBe(true);
   expect(firstZip.includes(Buffer.from('Первая съёмка архива/'))).toBe(false);
 
-  const added = await stand('institution-add-open');
+  const added = await stand('institution-add-open-with-calendar');
   await dialog.getByRole('button', { name: 'Обновить архив учреждения' }).click();
   await expect(dialog.getByTestId('institution-archive-blockers')).toContainText('Новая группа архива');
   await expect(dialog.getByTestId('institution-archive-previous')).toBeVisible();
@@ -292,6 +468,13 @@ test('T09–T13/T15 institution: cumulative ZIP, previous download during a new 
   const previous = (await state(page)).versions[0]!;
   expect([previous.id, previous.prints, previous.status]).toEqual([first.id, first.prints, 'ready']);
 
+  const shootId = String(setup.shootId);
+  const shootEndpoint = '/api/v1/shoots/' + shootId + '/production';
+  await checkShootCalendars(page, added, testInfo);
+  await checkPrintMenuVisibility(page, added);
+  const shootArchiveId = await checkShootArchive(page, shootId, String(added.newShootId), testInfo);
+  expect((await state(page)).versions.map((version) => version.id)).toEqual([first.id]);
+
   for (const account of ['curator', 'c4-curator', 'teacher', 'head']) {
     const context = await browser.newContext({ baseURL });
     try {
@@ -299,6 +482,8 @@ test('T09–T13/T15 institution: cumulative ZIP, previous download during a new 
       await login(actor, account);
       if (account === 'curator') {
         expect((await state(actor)).canManage).toBe(false);
+        expect((await body(await actor.request.get(shootEndpoint, { headers: await bearer(actor) }))).data.canManage).toBe(false);
+        expect((await actor.request.post(shootEndpoint + '/archives', { headers: await bearer(actor) })).status()).toBe(403);
         expect(
           (
             await actor.request.post(endpoint + '/supplements', {
@@ -316,12 +501,24 @@ test('T09–T13/T15 institution: cumulative ZIP, previous download during a new 
             await actor.request.post('/api/v1/production/institution-archives/' + first.id + '/download', { headers: await bearer(actor) })
           )
         ).data as { url: string };
+        const shootLink = (
+          await body(
+            await actor.request.post('/api/v1/production/institution-archives/' + shootArchiveId + '/download', {
+              headers: await bearer(actor)
+            })
+          )
+        ).data as { url: string };
         expect((await actor.request.get(link.url)).status()).toBe(200);
+        expect((await actor.request.get(shootLink.url)).status()).toBe(200);
         await stand('institution-revoke');
         expect((await actor.request.get(link.url)).status()).toBe(404);
+        expect((await actor.request.get(shootLink.url)).status()).toBe(404);
         await stand('institution-grant');
       } else {
         expect((await actor.request.get(endpoint, { headers: await bearer(actor) })).status()).toBe(account === 'c4-curator' ? 404 : 403);
+        expect((await actor.request.get(shootEndpoint, { headers: await bearer(actor) })).status()).toBe(
+          account === 'c4-curator' ? 404 : 403
+        );
       }
     } finally {
       await context.close();
@@ -338,7 +535,9 @@ test('T09–T13/T15 institution: cumulative ZIP, previous download during a new 
   expect(full[0]!.id).toBe(first.id);
   await stand('institution-run');
   expect((await state(page)).versions).toHaveLength(2);
-  await dialog.getByRole('button', { name: 'Обновить архив учреждения' }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/cabinet/institutions/' + institutionId);
+  await page.getByRole('button', { name: 'Архив с печатью', exact: true }).click();
   await expect(dialog.getByTestId('institution-archive-version')).toHaveCount(2);
   await expect(
     dialog

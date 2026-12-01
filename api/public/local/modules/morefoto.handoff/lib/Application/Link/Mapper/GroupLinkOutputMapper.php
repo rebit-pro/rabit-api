@@ -30,6 +30,7 @@ final readonly class GroupLinkOutputMapper
     ): GroupLinkSummaryOutputDto {
         return new GroupLinkSummaryOutputDto(
             ...$this->fields($group, $assessment, $revision, $prepared, $opening),
+            hasPrintProducts: $assessment->hasPrintProducts,
             curatorName: $curatorName,
             openingStatus: $opening?->status->value,
             scheduledOpenAt: $opening?->openAt->format(\DateTimeInterface::ATOM),

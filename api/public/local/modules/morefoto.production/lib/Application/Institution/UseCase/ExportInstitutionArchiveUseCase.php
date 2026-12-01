@@ -9,7 +9,7 @@ use Morefoto\Production\Application\Institution\Service\InstitutionArchiveAccess
 use Morefoto\Production\Application\Institution\Service\InstitutionSnapshot;
 use Rebit\Share\Application\Contract\File\Dto\TextFileOutputDto;
 
-/** Возвращает точный CSV сохранённого выпуска учреждения даже после истечения срока ZIP, не меняя его состав. */
+/** Возвращает CSV сохранённого выпуска учреждения или съёмки, в том числе после истечения срока ZIP. */
 final readonly class ExportInstitutionArchiveUseCase
 {
     public function __construct(private InstitutionArchiveAccess $access, private InstitutionSnapshot $snapshot, private ManifestWriterInterface $manifest) {}
@@ -18,6 +18,8 @@ final readonly class ExportInstitutionArchiveUseCase
     {
         $archive = $this->access->archive($actorId, $archiveId);
 
-        return new TextFileOutputDto('institution-print-v' . $archive->number . '.csv', 'text/csv; charset=utf-8', $this->manifest->csv($this->snapshot->lines($archive), [], 2));
+        $name = null === $archive->shootId ? 'institution-print-v' : 'shoot-print-v';
+
+        return new TextFileOutputDto($name . $archive->number . '.csv', 'text/csv; charset=utf-8', $this->manifest->csv($this->snapshot->lines($archive), [], 2));
     }
 }

@@ -19,6 +19,7 @@ use Morefoto\Production\Domain\Archive\Enum\VersionStatusEnum;
 use Morefoto\Production\Domain\Institution\Exception\InstitutionArchiveBusyException;
 use Morefoto\Production\Domain\Institution\Repository\InstitutionArchiveRepositoryInterface;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchive;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Rebit\Share\Contracts\Media\OriginalFilesInterface;
 use Rebit\Share\Contracts\Media\PhotoFilenamesInterface;
 use Rebit\Share\Contracts\Organization\PrintInstitutionDirectoryInterface;
@@ -256,7 +257,7 @@ institutionProductionFixture('institution-add-open', (string)$fixture['sourceGro
 institutionProductionFixture('institution-close-new', (string)$fixture['sourceGroup']);
 $institution = $services->get(PrintInstitutionDirectoryInterface::class)->find((string)$fixture['institutionId']);
 $check(null !== $institution, 'the review regression institution exists');
-$unpublished = $snapshot->capture($institution);
+$unpublished = $snapshot->capture(new PrintArchiveTarget($institution->nativeId, $institution->id, $institution->name));
 $check(null !== $unpublished && null === $unpublished->firstReadyAt, 'the new full composition has not been published');
 institutionProductionFixture('institution-add-open', (string)$fixture['sourceGroup']);
 $builder = $services->get(InstitutionArchiveBuilder::class);

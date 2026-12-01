@@ -15,7 +15,7 @@ use Rebit\Share\Contracts\Media\GroupMaterialsInterface;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryItemOutputDto;
 
 /**
- * Собирает у владельцев кадров, условий, назначений и списков сотрудников факты готовности групп к передаче ссылки.
+ * Собирает факты готовности группы к передаче ссылки и определяет по эффективным условиям, есть ли в ней печатная продукция.
  * Для команды берёт блокировки медиа и условий, чтобы проверенное состояние не изменилось до фиксации результата.
  */
 final readonly class GroupLinkReadiness
@@ -81,6 +81,7 @@ final readonly class GroupLinkReadiness
                 )),
                 photoCount: $media->readyPhotos,
                 childCount: $media->children,
+                hasPrintProducts: $sale->hasPrintProducts,
             );
         }
 

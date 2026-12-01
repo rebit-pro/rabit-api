@@ -16,15 +16,15 @@ use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchive;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchiveGroup;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchiveRequest;
 use Morefoto\Production\Domain\Institution\ValueObject\NewInstitutionArchive;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Rebit\Share\Application\Contract\Clock\ClockInterface;
 use Rebit\Share\Contracts\Media\PhotoFilenamesInterface;
-use Rebit\Share\Contracts\Organization\Dto\PrintInstitutionOutputDto;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryItemOutputDto;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
- * Фиксирует полный архив учреждения либо дополнение как ссылки на неизменяемые задания L1 и точные пути файлов.
- * Полная выгрузка повторяет прежний состав; дополнение берёт только ещё не доставленные новые версии заданий.
+ * Фиксирует архив учреждения или съёмки как ссылки на неизменяемые задания L1 и точные пути файлов.
+ * Полная выгрузка сохраняет прежний состав, а дополнение включает только ещё не доставленные версии заданий.
  * Чтение снимка восстанавливает те же строки из источников, не пересчитывая продажи и каталог.
  */
 final readonly class InstitutionSnapshot
@@ -40,28 +40,31 @@ final readonly class InstitutionSnapshot
         private ClockInterface $clock,
     ) {}
 
-    public function capture(PrintInstitutionOutputDto $institution, bool $supplement = false, ?int $actorId = null, ?InstitutionArchiveRequest $request = null): ?InstitutionArchive
+    public function capture(PrintArchiveTarget $target, bool $supplement = false, ?int $actorId = null, ?InstitutionArchiveRequest $request = null): ?InstitutionArchive
     {
-        return $this->releases->exclusive('institution:' . $institution->id, function() use ($institution, $supplement, $actorId, $request): ?InstitutionArchive {
+        return $this->releases->exclusive('institution:' . $target->institutionPublicId, function() use ($target, $supplement, $actorId, $request): ?InstitutionArchive {
+            if (null !== $target->shootId) {
+                return $this->take($target, $supplement, $actorId, $request);
+            }
             try {
-                $archive = $this->take($institution, $supplement, $actorId, $request);
-                $this->releases->recordPlanningError($institution->nativeId, null);
+                $archive = $this->take($target, $supplement, $actorId, $request);
+                $this->releases->recordPlanningError($target->institutionId, null);
 
                 return $archive;
             } catch (\Throwable $error) {
                 $code = $error->getMessage();
                 $expected = in_array($code, ['PRINT_SALES_OPEN', 'BUILD_DELAY', 'NOTHING_TO_BUILD', 'ARCHIVE_NOT_READY'], true);
                 $known = in_array($code, ['ORIGINAL_MISSING', 'UNSAFE_FILENAME', 'INVALID_ARCHIVE_LAYOUT', 'COMPOSITION_CHANGED'], true);
-                $this->releases->recordPlanningError($institution->nativeId, $expected ? null : ($known ? $code : 'ARCHIVE_FAILED'));
+                $this->releases->recordPlanningError($target->institutionId, $expected ? null : ($known ? $code : 'ARCHIVE_FAILED'));
                 throw $error;
             }
         });
     }
 
-    private function take(PrintInstitutionOutputDto $institution, bool $supplement, ?int $actorId, ?InstitutionArchiveRequest $request): ?InstitutionArchive
+    private function take(PrintArchiveTarget $target, bool $supplement, ?int $actorId, ?InstitutionArchiveRequest $request): ?InstitutionArchive
     {
         $now = $this->clock->now();
-        $groups = $this->groups->all($institution->id);
+        $groups = $this->groups->all($target->institutionPublicId, $target->shootId);
         if ([] === $groups) {
             return null;
         }
@@ -71,7 +74,7 @@ final readonly class InstitutionSnapshot
         if ($this->groups->buildFrom($groups) > $now) {
             throw new HttpException('BUILD_DELAY', 409);
         }
-        $history = $this->releases->history($institution->nativeId);
+        $history = $this->releases->history($target->institutionId, $target->shootId);
         if ($supplement && [] === $history) {
             throw new HttpException('ARCHIVE_NOT_READY', 409);
         }
@@ -109,10 +112,20 @@ final readonly class InstitutionSnapshot
         $fingerprint = hash('sha256', json_encode($signature, JSON_THROW_ON_ERROR));
         foreach ($history as $previous) {
             if ($previous->kind === $kind && $previous->fingerprint === $fingerprint) {
+                if (!$supplement && null !== $request) {
+                    $this->releases->remember($request, $previous->publicId);
+
+                    return $previous;
+                }
+
                 return null;
             }
         }
-        $root = $this->layout->folders([$institution->id => $institution->name], 'Учреждение')[$institution->id];
+        $rootId = $target->shootId ?? $target->institutionPublicId;
+        $root = $this->layout->folders(
+            [$rootId => $target->shootName ?? $target->institutionName],
+            null === $target->shootId ? 'Учреждение' : 'Съёмка',
+        )[$rootId];
         $names = [];
         foreach ($groups as $group) {
             $names[$group->id] = $group->name;
@@ -168,8 +181,8 @@ final readonly class InstitutionSnapshot
 
         return $this->releases->create(new NewInstitutionArchive(
             publicId: $this->ids->uuid(),
-            institutionId: $institution->nativeId,
-            institutionPublicId: $institution->id,
+            institutionId: $target->institutionId,
+            institutionPublicId: $target->institutionPublicId,
             kind: $kind,
             fingerprint: $fingerprint,
             groups: $savedGroups,
@@ -177,6 +190,7 @@ final readonly class InstitutionSnapshot
             files: count($files),
             prints: $printCount,
             createdAt: $now,
+            shootId: $target->shootId,
         ), $request);
     }
 

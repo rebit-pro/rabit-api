@@ -80,6 +80,7 @@ export interface LinkGroup {
   /** Digital sales close (T0+14). */
   digitalSalesUntil: string | null;
   deliveryAt: string | null;
+  hasPrintProducts?: boolean;
   extensionClosesAt?: string;
   openingStatus?: 'scheduled' | 'opened' | 'blocked' | 'cancelled' | null;
   scheduledOpenAt?: string | null;

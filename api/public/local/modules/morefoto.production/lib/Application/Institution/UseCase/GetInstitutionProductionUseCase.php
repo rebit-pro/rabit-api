@@ -10,12 +10,13 @@ use Morefoto\Production\Application\Institution\Service\InstitutionArchiveView;
 use Morefoto\Production\Application\Institution\Service\InstitutionGroups;
 use Morefoto\Production\Domain\Archive\Repository\ArchiveRepositoryInterface;
 use Morefoto\Production\Domain\Institution\Repository\InstitutionArchiveRepositoryInterface;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Rebit\Share\Application\Contract\Clock\ClockInterface;
 use Rebit\Share\Contracts\Commerce\GroupPrintOrdersInterface;
 
 /**
- * Показывает полный архив учреждения и готовность следующего состава, сохраняя доступ к прежним выпускам.
- * Отдельно считает своевременные оплаты, ещё не вошедшие в L1, и ожидающие платежи без блокировки архива.
+ * Показывает состояние архива учреждения или съёмки и готовность следующего состава, сохраняя доступ к прежним выпускам.
+ * Считает своевременные оплаты вне выпущенного состава съёмки или вне заданий L1 для архива учреждения.
  */
 final readonly class GetInstitutionProductionUseCase
 {
@@ -32,18 +33,37 @@ final readonly class GetInstitutionProductionUseCase
     public function execute(int $actorId, string $institutionId): InstitutionProductionOutputDto
     {
         $institution = $this->access->institution($actorId, $institutionId);
-        $groups = $this->groups->all($institutionId);
+
+        return $this->output($actorId, new PrintArchiveTarget($institution->nativeId, $institution->id, $institution->name));
+    }
+
+    public function shoot(int $actorId, string $shootId): InstitutionProductionOutputDto
+    {
+        return $this->output($actorId, $this->access->shoot($actorId, $shootId));
+    }
+
+    private function output(int $actorId, PrintArchiveTarget $target): InstitutionProductionOutputDto
+    {
+        $groups = $this->groups->all($target->institutionPublicId, $target->shootId);
         $now = $this->clock->now();
         $blockers = $this->groups->blockers($groups, $now);
         $from = $this->groups->buildFrom($groups);
-        $history = $this->archives->history($institution->nativeId);
+        $history = $this->archives->history($target->institutionId, $target->shootId);
         $versions = [];
         $latestFull = null;
+        $shootLines = [];
         foreach ($history as $archive) {
             $version = $this->view->one($archive);
             $versions[] = $version;
             if ('full' === $version->kind) {
                 $latestFull = $version;
+            }
+            if (null !== $target->shootId) {
+                foreach ($archive->groups as $saved) {
+                    foreach ($saved->entries as $lineId => $entry) {
+                        $shootLines[$lineId] = true;
+                    }
+                }
             }
         }
         $outside = 0;
@@ -51,7 +71,9 @@ final readonly class GetInstitutionProductionUseCase
         foreach ($groups as $group) {
             $deadline = $this->groups->deadline($group);
             if (null !== $deadline && $deadline <= $now) {
-                $included = array_flip($this->jobs->includedLines($group->nativeId, $deadline));
+                $included = null === $target->shootId
+                    ? array_flip($this->jobs->includedLines($group->nativeId, $deadline))
+                    : $shootLines;
                 foreach ($this->orders->paidPrintLines($group->id, $deadline) as $line) {
                     if (!isset($included[$line->lineId])) {
                         ++$outside;
@@ -60,18 +82,18 @@ final readonly class GetInstitutionProductionUseCase
                 $waiting += $this->orders->waitingPrintOrders($group->id);
             }
         }
-        $error = $this->archives->planningError($institution->nativeId);
+        $error = null === $target->shootId ? $this->archives->planningError($target->institutionId) : null;
         $state = match (true) {
             [] === $groups => 'empty',
             [] !== $blockers => 'open',
             null !== $from && $from > $now => 'scheduled',
             null !== $error => 'failed',
-            default => $latestFull->status ?? 'scheduled',
+            default => $latestFull->status ?? (null === $target->shootId ? 'scheduled' : 'available'),
         };
 
         return new InstitutionProductionOutputDto(
-            institutionId: $institution->id,
-            institutionName: $institution->name,
+            institutionId: $target->institutionPublicId,
+            institutionName: $target->institutionName,
             state: $state,
             canManage: $this->access->canManage($actorId),
             buildFrom: $from,

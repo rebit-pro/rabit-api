@@ -1,15 +1,20 @@
 import api from '@/api/http';
-import type { InstitutionArchiveVersion, InstitutionPrintArchive } from './institution-archive-types';
+import type { InstitutionArchiveVersion, InstitutionPrintArchive, PrintArchiveTarget } from './institution-archive-types';
 
-const institution = (id: string) => '/api/v1/institutions/' + encodeURIComponent(id) + '/production';
+const production = (target: PrintArchiveTarget) =>
+  '/api/v1/' + (target.type === 'shoot' ? 'shoots' : 'institutions') + '/' + encodeURIComponent(target.id) + '/production';
 const archive = (id: string) => '/api/v1/production/institution-archives/' + encodeURIComponent(id);
 
 export const institutionArchiveApi = {
-  async get(id: string): Promise<InstitutionPrintArchive> {
-    return (await api.get<InstitutionPrintArchive>(institution(id))).data;
+  async get(target: PrintArchiveTarget): Promise<InstitutionPrintArchive> {
+    return (await api.get<InstitutionPrintArchive>(production(target))).data;
   },
-  async supplement(id: string, key: string): Promise<InstitutionArchiveVersion> {
-    return (await api.post<InstitutionArchiveVersion>(institution(id) + '/supplements', null, { headers: { 'Idempotency-Key': key } }))
+  async prepare(target: PrintArchiveTarget, key: string): Promise<InstitutionArchiveVersion> {
+    return (await api.post<InstitutionArchiveVersion>(production(target) + '/archives', null, { headers: { 'Idempotency-Key': key } }))
+      .data;
+  },
+  async supplement(target: PrintArchiveTarget, key: string): Promise<InstitutionArchiveVersion> {
+    return (await api.post<InstitutionArchiveVersion>(production(target) + '/supplements', null, { headers: { 'Idempotency-Key': key } }))
       .data;
   },
   async renew(id: string, key: string): Promise<InstitutionArchiveVersion> {

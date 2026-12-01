@@ -12,5 +12,6 @@ final readonly class LinkAssessmentOutputDto
         public LinkReadiness $readiness,
         public int $photoCount,
         public int $childCount,
+        public bool $hasPrintProducts = false,
     ) {}
 }

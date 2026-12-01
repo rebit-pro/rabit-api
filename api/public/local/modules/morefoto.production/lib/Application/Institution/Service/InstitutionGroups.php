@@ -12,23 +12,22 @@ use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
- * Определяет текущую область учреждения и незакрытые группы через контракт владельца календаря.
- * Сверяет сохранённый выпуск перед публикацией; новая открытая съёмка не отнимает восстановление старой версии.
- * До первой успешной публикации проверяет весь текущий состав при каждом повторе независимо от поколения доступа.
+ * Читает группы учреждения или съёмки через контракт владельца календаря и определяет сроки сборки.
+ * Перед первой публикацией сверяет весь текущий состав выпуска, при восстановлении проверяет сохранённые группы.
  */
 final readonly class InstitutionGroups
 {
     public function __construct(private GroupDirectoryInterface $directory, private ArchivePolicy $policy) {}
 
     /** @return list<GroupDirectoryItemOutputDto> */
-    public function all(string $institutionId): array
+    public function all(string $institutionId, ?string $shootId = null): array
     {
         $groups = [];
         $page = 1;
         do {
-            $result = $this->directory->page(new GroupDirectoryQueryInputDto(institutionIds: null, groupIds: null, institutionId: $institutionId, shootId: null, state: null, page: $page, pageSize: 100));
+            $result = $this->directory->page(new GroupDirectoryQueryInputDto(institutionIds: null, groupIds: null, institutionId: $institutionId, shootId: $shootId, state: null, page: $page, pageSize: 100));
             foreach ($result->items as $group) {
-                if ($group->institutionId !== $institutionId || isset($groups[$group->id])) {
+                if ($group->institutionId !== $institutionId || (null !== $shootId && $group->shootId !== $shootId) || isset($groups[$group->id])) {
                     throw new HttpException('COMPOSITION_CHANGED', 409);
                 }
                 $groups[$group->id] = $group;
@@ -75,7 +74,7 @@ final readonly class InstitutionGroups
     public function guard(InstitutionArchive $archive, \DateTimeImmutable $now): void
     {
         $current = [];
-        foreach ($this->all($archive->institutionPublicId) as $group) {
+        foreach ($this->all($archive->institutionPublicId, $archive->shootId) as $group) {
             $current[$group->id] = $group;
         }
         if (null === $archive->firstReadyAt && count($current) !== count($archive->groups)) {

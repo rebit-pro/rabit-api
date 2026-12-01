@@ -19,6 +19,7 @@ use Morefoto\Production\Application\Institution\UseCase\CreateInstitutionSupplem
 use Morefoto\Production\Application\Institution\UseCase\DownloadInstitutionArchiveUseCase;
 use Morefoto\Production\Application\Institution\UseCase\ExportInstitutionArchiveUseCase;
 use Morefoto\Production\Application\Institution\UseCase\GetInstitutionProductionUseCase;
+use Morefoto\Production\Application\Institution\UseCase\PrepareShootArchiveUseCase;
 use Morefoto\Production\Application\Institution\UseCase\RenewInstitutionArchiveUseCase;
 use Morefoto\Production\Application\Institution\UseCase\RunInstitutionProductionUseCase;
 use Morefoto\Production\Domain\Archive\Repository\ArchiveRepositoryInterface;
@@ -34,6 +35,7 @@ use Rebit\Share\Contracts\Commerce\GroupPrintOrdersInterface;
 use Rebit\Share\Contracts\Media\OriginalFilesInterface;
 use Rebit\Share\Contracts\Media\PhotoFilenamesInterface;
 use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
+use Rebit\Share\Contracts\Organization\MediaScopeInterface;
 use Rebit\Share\Contracts\Organization\PrintInstitutionDirectoryInterface;
 
 return [
@@ -64,6 +66,7 @@ return [
             ServiceLocator::getInstance()->get(ProductionAccessInterface::class),
             ServiceLocator::getInstance()->get(PrintInstitutionDirectoryInterface::class),
             ServiceLocator::getInstance()->get(InstitutionArchiveRepositoryInterface::class),
+            ServiceLocator::getInstance()->get(MediaScopeInterface::class),
         ],
     ],
     InstitutionArchiveView::class => [
@@ -119,6 +122,14 @@ return [
             ServiceLocator::getInstance()->get(InstitutionArchiveView::class),
         ],
     ],
+    PrepareShootArchiveUseCase::class => [
+        'className' => PrepareShootArchiveUseCase::class,
+        'constructorParams' => static fn(): array => [
+            ServiceLocator::getInstance()->get(InstitutionArchiveAccess::class),
+            ServiceLocator::getInstance()->get(InstitutionSnapshot::class),
+            ServiceLocator::getInstance()->get(InstitutionArchiveView::class),
+        ],
+    ],
     RenewInstitutionArchiveUseCase::class => [
         'className' => RenewInstitutionArchiveUseCase::class,
         'constructorParams' => static fn(): array => [
@@ -151,6 +162,7 @@ return [
         'className' => InstitutionProductionController::class,
         'constructorParams' => static fn(): array => [
             ServiceLocator::getInstance()->get(GetInstitutionProductionUseCase::class),
+            ServiceLocator::getInstance()->get(PrepareShootArchiveUseCase::class),
             ServiceLocator::getInstance()->get(CreateInstitutionSupplementUseCase::class),
             ServiceLocator::getInstance()->get(RenewInstitutionArchiveUseCase::class),
             ServiceLocator::getInstance()->get(DownloadInstitutionArchiveUseCase::class),

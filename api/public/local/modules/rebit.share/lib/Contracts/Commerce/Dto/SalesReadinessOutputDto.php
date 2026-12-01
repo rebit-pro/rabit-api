@@ -9,5 +9,6 @@ final readonly class SalesReadinessOutputDto
     public function __construct(
         public int $activeProducts,
         public string $fingerprint,
+        public bool $hasPrintProducts = false,
     ) {}
 }

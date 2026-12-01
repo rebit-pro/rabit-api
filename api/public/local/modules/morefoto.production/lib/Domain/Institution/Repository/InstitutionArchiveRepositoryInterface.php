@@ -28,7 +28,7 @@ interface InstitutionArchiveRepositoryInterface
     public function find(string $id): ?InstitutionArchive;
 
     /** @return list<InstitutionArchive> вся история в порядке номера, без скрытого отсечения источников */
-    public function history(int $institutionId): array;
+    public function history(int $institutionId, ?string $shootId = null): array;
 
     public function planningError(int $institutionId): ?string;
 
@@ -55,4 +55,6 @@ interface InstitutionArchiveRepositoryInterface
      *     archiveId: string,
      * } */
     public function request(int $actorId, string $keyHash): ?array;
+
+    public function remember(InstitutionArchiveRequest $request, string $archiveId): void;
 }

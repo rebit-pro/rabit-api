@@ -22,13 +22,16 @@ import UiDataTable from '../../ui/components/UiDataTable.vue';
 import { clampTablePage, sortTableRows } from '../../ui/table-values';
 import type { UiTableColumn, UiTableRow, UiTableSort } from '../../ui/table-types';
 import { galleryPath, type GalleryStepKey } from '../galleryPath';
+import InstitutionPrintArchiveDialog from '../../production/live/InstitutionPrintArchiveDialog.vue';
 import PrintArchiveDialog from '../../production/live/PrintArchiveDialog.vue';
 import { archiveApi } from '../../production/live/archive-api';
 import { archiveBadge } from '../../production/live/archive-rules';
 import type { ArchiveState } from '../../production/live/archive-types';
 import CalendarExtensionDialog from './CalendarExtensionDialog.vue';
+import ShootCalendarDialog from './ShootCalendarDialog.vue';
 import ShootTransmissionDialog from './ShootTransmissionDialog.vue';
 import OpeningScheduleDialog from './OpeningScheduleDialog.vue';
+import { shootCalendarBlocker, type ShootCalendarAction } from '../shoot-calendar';
 /** Event titles of the link history: F2 delivery steps and the D4 markup correction that pauses the sales. */
 const linkEventTitles: Record<LinkEvent['kind'], string> = {
   prepared: 'Ссылка проверена',
@@ -226,6 +229,7 @@ const shootRows = computed(() =>
         ...first,
         id,
         name: g.shootName,
+        institutionId: g.institutionId,
         institution: institutionName.value.get(g.institutionId) ?? '',
         count: list.length
       };
@@ -248,6 +252,8 @@ const pageRows = computed(() =>
 );
 const selectableIds = computed(() => new Set(commonLinks.value ? byShoot.value.keys() : rows.value.map((r) => r.id)));
 const transmission = shallowRef<{ id: string; name: string } | null>(null);
+const calendarShoot = shallowRef<{ id: string; name: string; action: ShootCalendarAction } | null>(null);
+const archiveShoot = shallowRef<{ id: string; name: string } | null>(null);
 watch([stateFilter, institutionFilter, query, pageSize, sort, routeGroup, routeShoot], () => {
   page.value = 1;
 });
@@ -318,21 +324,32 @@ const canTransmit = (g: LinkGroup) =>
   !g.manualSentAt &&
   (g.openingStatus === 'scheduled' || g.openingStatus === 'opened' || (!g.sentAt && g.prepared));
 // E7: the date is corrected only while print sales are open; afterwards the server refuses it (PRINT_SALES_CLOSED).
-const canCorrect = (g: LinkGroup) =>
-  !!g.sentAt && g.state === 'open' && g.openingStatus !== 'opened' && ['curator', 'organizer'].includes(data.value?.role ?? '');
+const canCorrect = (g: LinkGroup) => !shootCalendarBlocker(g, 'correct') && ['curator', 'organizer'].includes(data.value?.role ?? '');
 const hasHistory = (g: LinkGroup) => live || g.history.length > 0;
 /** The page where the organizer fixes the current step; after the transmission — the photos of the group. */
 function fix(g: LinkGroup): { to: string; label: string } | null {
   const step = g.sentAt ? undefined : galleryPath(g).find((item) => item.state === 'current');
   return (step && stepFix(g, step.key)) || stepFix(g, 'photos');
 }
-/** L1-DEC-06/07: the organizer and the institution curator see the print archive of a group handed over to parents. */
-const canSeeArchive = (g: LinkGroup) => live && !!g.sentAt && ['organizer', 'curator'].includes(data.value?.role ?? '');
+const archiveAccess = computed(() => live && ['organizer', 'curator'].includes(data.value?.role ?? ''));
+const canSeeArchive = (g: LinkGroup) => archiveAccess.value && !!g.sentAt && g.hasPrintProducts === true;
 const canOpenCalendar = (g: LinkGroup) => live && data.value?.role === 'organizer' && !!g.sentAt;
 const canSchedule = (g: LinkGroup) =>
   live && data.value?.role === 'organizer' && !g.sentAt && (g.prepared || g.openingStatus === 'scheduled' || g.openingStatus === 'blocked');
 const hasMenu = (g: LinkGroup) =>
   (!g.sentAt && canCopy(g)) || canCorrect(g) || canOpenCalendar(g) || canSchedule(g) || hasHistory(g) || !!fix(g) || canSeeArchive(g);
+const actionsByShoot = computed(() => {
+  const actions = new Map<string, { correct: boolean; extend: boolean; archive: boolean }>();
+  const organizer = data.value?.role === 'organizer';
+  for (const group of data.value?.groups ?? []) {
+    const allowed = actions.get(group.shootId) ?? { correct: false, extend: false, archive: false };
+    allowed.correct ||= canCorrect(group);
+    allowed.extend ||= organizer && !shootCalendarBlocker(group, 'extend');
+    allowed.archive ||= archiveAccess.value && group.hasPrintProducts === true;
+    actions.set(group.shootId, allowed);
+  }
+  return actions;
+});
 const extensionGroup = shallowRef<LinkGroup | null>(null);
 const openingGroup = shallowRef<LinkGroup | null>(null);
 function extensionSaved(): void {
@@ -341,9 +358,10 @@ function extensionSaved(): void {
   void reload();
 }
 const archiveStates = shallowRef(new Map<string, ArchiveState>());
+const archiveGroupIds = computed(() => pageRows.value.map((row) => row.id).filter((id) => byId.value.has(id) && canSeeArchive(group(id))));
 /** PRD-01 for the visible page only; the badge is a hint, so a failed request just leaves the rows without it. */
 async function loadArchiveStates(): Promise<void> {
-  const ids = pageRows.value.map((row) => row.id).filter((id) => byId.value.has(id) && canSeeArchive(group(id)));
+  const ids = archiveGroupIds.value;
   if (!ids.length) return;
   try {
     const states = new Map(archiveStates.value);
@@ -356,13 +374,13 @@ async function loadArchiveStates(): Promise<void> {
   }
 }
 watch(
-  () => pageRows.value.map((row) => row.id).join(','),
+  () => archiveGroupIds.value.join(','),
   () => void loadArchiveStates(),
   { immediate: true }
 );
 const archiveGroup = shallowRef<LinkGroup | null>(null);
 function badge(id: string) {
-  const state = archiveStates.value.get(id);
+  const state = canSeeArchive(group(id)) ? archiveStates.value.get(id) : undefined;
   return state ? archiveBadge(state) : null;
 }
 const url = (token: string) => window.location.origin + '/g/' + token;
@@ -668,6 +686,39 @@ async function openHistory(group: LinkGroup) {
                 @click="transmission = { id: row.id, name: String(row.name) }"
                 >Отметить передачу</v-btn
               >
+              <v-btn
+                v-if="actionsByShoot.get(row.id)?.correct"
+                variant="text"
+                block
+                prepend-icon="mdi-calendar-edit-outline"
+                @click="calendarShoot = { id: row.id, name: String(row.name), action: 'correct' }"
+                >Исправить дату передачи</v-btn
+              >
+              <v-btn
+                v-if="actionsByShoot.get(row.id)?.extend"
+                variant="text"
+                block
+                prepend-icon="mdi-calendar-edit-outline"
+                @click="calendarShoot = { id: row.id, name: String(row.name), action: 'extend' }"
+                >Продлить галерею</v-btn
+              >
+              <v-btn
+                v-if="actionsByShoot.get(row.id)?.archive"
+                variant="text"
+                block
+                prepend-icon="mdi-printer-outline"
+                data-testid="links-shoot-print-archive-open"
+                @click="archiveShoot = { id: row.id, name: String(row.name) }"
+                >Архив печати</v-btn
+              >
+              <v-btn
+                v-if="data.role === 'organizer'"
+                variant="text"
+                block
+                prepend-icon="mdi-image-multiple-outline"
+                :to="{ name: 'PhotoWorkspace', params: { institutionId: String(row.institutionId), shootId: row.id } }"
+                >К фотографиям</v-btn
+              >
             </div>
           </v-menu>
         </div>
@@ -800,6 +851,14 @@ async function openHistory(group: LinkGroup) {
     @close="extensionGroup = null"
     @saved="extensionSaved"
   />
+  <ShootCalendarDialog
+    v-if="calendarShoot"
+    :shoot-id="calendarShoot.id"
+    :name="calendarShoot.name"
+    :action="calendarShoot.action"
+    @close="calendarShoot = null"
+    @changed="reload"
+  />
   <OpeningScheduleDialog
     v-if="openingGroup && data"
     :group="openingGroup"
@@ -849,6 +908,12 @@ async function openHistory(group: LinkGroup) {
     :group-name="archiveGroup?.name ?? ''"
     @close="archiveGroup = null"
     @changed="loadArchiveStates"
+  />
+  <InstitutionPrintArchiveDialog
+    v-if="archiveShoot"
+    :shoot-id="archiveShoot.id"
+    :shoot-name="archiveShoot.name"
+    @close="archiveShoot = null"
   />
   <AdminDialog
     :open="!!command"

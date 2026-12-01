@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  archivePreparationNotice,
   canSupplementInstitution,
   institutionArchiveError,
   institutionVersionTitle,
@@ -58,6 +59,14 @@ test('only the organizer supplements new timely lines after the full scope has c
 test('full cumulative releases and new-only supplements are named separately', () => {
   assert.equal(institutionVersionTitle(version(3)), 'Полный архив · версия 3');
   assert.equal(institutionVersionTitle(version(4, 'ready', 'supplement')), 'Дополнение · версия 4');
+});
+
+test('the prepare response points to the rebuild action for expired and failed ZIPs', () => {
+  assert.match(archivePreparationNotice('pending'), /поставлен на сборку/);
+  assert.match(archivePreparationNotice('ready'), /уже готов/);
+  assert.match(archivePreparationNotice('empty'), /нет оплаченной печати/);
+  assert.match(archivePreparationNotice('expired'), /Срок хранения ZIP истёк.*Собрать заново/);
+  assert.match(archivePreparationNotice('failed'), /ошибкой.*Собрать заново/);
 });
 
 test('scope changes, expiry and retries have actionable messages', () => {

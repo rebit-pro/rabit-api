@@ -10,13 +10,15 @@ use Morefoto\Production\Domain\Institution\Exception\InstitutionArchiveBusyExcep
 use Morefoto\Production\Domain\Institution\Repository\InstitutionArchiveRepositoryInterface;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchive;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchiveRequest;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Rebit\Share\Contracts\Organization\Dto\PrintInstitutionOutputDto;
+use Rebit\Share\Contracts\Organization\MediaScopeInterface;
 use Rebit\Share\Contracts\Organization\PrintInstitutionDirectoryInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
- * Разрешает объектный доступ L1 и повтор команд учреждения: куратор читает только своё учреждение, управляет организатор.
- * Повтор с тем же ключом возвращает исходный выпуск; ключ другого действия отклоняется до нового эффекта.
+ * Проверяет действующие назначения сотрудника для чтения архива учреждения или съёмки и право на управление им.
+ * Повтор с тем же ключом возвращает исходный выпуск, а новый запрос с занятым ключом отклоняется.
  */
 final readonly class InstitutionArchiveAccess
 {
@@ -24,6 +26,7 @@ final readonly class InstitutionArchiveAccess
         private ProductionAccessInterface $access,
         private PrintInstitutionDirectoryInterface $institutions,
         private InstitutionArchiveRepositoryInterface $archives,
+        private MediaScopeInterface $shoots,
     ) {}
 
     public function institution(int $actorId, string $id, bool $manage = false): PrintInstitutionOutputDto
@@ -44,12 +47,36 @@ final readonly class InstitutionArchiveAccess
     {
         $this->access->scope($actorId);
         $archive = $this->archives->find($id) ?? throw new HttpException('ARCHIVE_NOT_FOUND', 404);
-        $institution = $this->institution($actorId, $archive->institutionPublicId, $manage);
-        if ($institution->nativeId !== $archive->institutionId) {
+        if (null !== $archive->shootId) {
+            $shoot = $this->shoot($actorId, $archive->shootId, $manage);
+            if ($shoot->institutionId !== $archive->institutionId || $shoot->institutionPublicId !== $archive->institutionPublicId) {
+                throw new HttpException('ARCHIVE_NOT_FOUND', 404);
+            }
+        } elseif ($this->institution($actorId, $archive->institutionPublicId, $manage)->nativeId !== $archive->institutionId) {
             throw new HttpException('ARCHIVE_NOT_FOUND', 404);
         }
 
         return $archive;
+    }
+
+    public function shoot(int $actorId, string $id, bool $manage = false): PrintArchiveTarget
+    {
+        $scope = $this->access->scope($actorId);
+        if ($manage && !$scope->canManage) {
+            throw new HttpException('FORBIDDEN', 403);
+        }
+        $shoot = $this->shoots->resolve($id);
+        if (null === $shoot->institutionPublicId || (null !== $scope->institutionIds && !in_array($shoot->institutionId, $scope->institutionIds, true))) {
+            throw new HttpException('SHOOT_NOT_FOUND', 404);
+        }
+
+        return new PrintArchiveTarget(
+            institutionId: $shoot->institutionId,
+            institutionPublicId: $shoot->institutionPublicId,
+            institutionName: $shoot->institutionName,
+            shootId: $shoot->shootPublicId,
+            shootName: $shoot->shootName,
+        );
     }
 
     public function canManage(int $actorId): bool
