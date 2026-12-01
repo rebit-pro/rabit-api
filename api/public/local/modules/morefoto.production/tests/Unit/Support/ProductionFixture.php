@@ -54,6 +54,7 @@ final class ProductionFixture implements ClockInterface, GroupPrintOrdersInterfa
     public const int TEACHER = 4;
     public const string GROUP = '11111111-1111-4111-8111-111111111111';
     public const string OTHER_GROUP = '22222222-2222-4222-8222-222222222222';
+    public const string SHOOT = '44444444-4444-4444-8444-444444444444';
 
     public \DateTimeImmutable $now;
     public InMemoryArchives $archives;
@@ -88,7 +89,7 @@ final class ProductionFixture implements ClockInterface, GroupPrintOrdersInterfa
     }
 
     /** Группа с переданной ссылкой и сроком печати (UTC). */
-    public function group(string $id, int $nativeId, int $institutionId, ?string $closesAt): void
+    public function group(string $id, int $nativeId, int $institutionId, ?string $closesAt, string $shootId = self::SHOOT): void
     {
         $closes = null === $closesAt ? null : new \DateTimeImmutable($closesAt, new \DateTimeZone('UTC'))->setTimezone(new \DateTimeZone('Europe/Moscow'))->format(\DateTimeInterface::ATOM);
         $this->groups[$id] = new GroupDirectoryItemOutputDto(
@@ -100,7 +101,7 @@ final class ProductionFixture implements ClockInterface, GroupPrintOrdersInterfa
             institutionId: '33333333-3333-4333-8333-33333333333' . $institutionId,
             institutionName: 'Солнышко',
             shootNativeId: 5,
-            shootId: '44444444-4444-4444-8444-444444444444',
+            shootId: $shootId,
             shootName: 'Осень',
             calendar: new GroupCalendarOutputDto('Europe/Moscow', null === $closes ? null : '2026-10-01T10:00:00+03:00', $closes, null, null, 'open'),
         );

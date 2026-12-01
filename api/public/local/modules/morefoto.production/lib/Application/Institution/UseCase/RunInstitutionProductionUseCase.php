@@ -11,12 +11,13 @@ use Morefoto\Production\Application\Institution\Service\InstitutionSnapshot;
 use Morefoto\Production\Domain\Archive\Exception\ArchiveLayoutException;
 use Morefoto\Production\Domain\Institution\Exception\InstitutionArchiveBusyException;
 use Morefoto\Production\Domain\Institution\Repository\InstitutionArchiveRepositoryInterface;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Rebit\Share\Application\Contract\Clock\ClockInterface;
 use Rebit\Share\Contracts\Organization\PrintInstitutionDirectoryInterface;
 use Rebit\Share\Shared\Exception\HttpException;
 
 /**
- * Автоматически обновляет полные архивы закрытых учреждений, собирает ожидающие выпуски и удаляет истёкшие ZIP.
+ * Автоматически обновляет полные архивы закрытых учреждений, собирает ожидающие выпуски учреждений и съёмок и удаляет истёкшие ZIP.
  * Круговой обход и локальная обработка ошибки не позволяют одному учреждению остановить остальные.
  */
 final readonly class RunInstitutionProductionUseCase
@@ -41,7 +42,7 @@ final readonly class RunInstitutionProductionUseCase
         $failed = 0;
         foreach ($items as $institution) {
             try {
-                if (null !== $this->snapshot->capture($institution)) {
+                if (null !== $this->snapshot->capture(new PrintArchiveTarget($institution->nativeId, $institution->id, $institution->name))) {
                     ++$scheduled;
                 }
             } catch (InstitutionArchiveBusyException) {

@@ -72,7 +72,7 @@ final class InMemoryInstitutionArchives implements InstitutionArchiveRepositoryI
     private function insert(NewInstitutionArchive $archive): InstitutionArchive
     {
         $number = 1;
-        foreach ($this->history($archive->institutionId) as $item) {
+        foreach ($this->history($archive->institutionId, $archive->shootId) as $item) {
             if ($item->fingerprint === $archive->fingerprint && $item->kind === $archive->kind) {
                 return $item;
             }
@@ -102,6 +102,7 @@ final class InMemoryInstitutionArchives implements InstitutionArchiveRepositoryI
             readyAt: null,
             firstReadyAt: null,
             expiresAt: null,
+            shootId: $archive->shootId,
         );
     }
 
@@ -110,9 +111,9 @@ final class InMemoryInstitutionArchives implements InstitutionArchiveRepositoryI
         return $this->items[$id] ?? null;
     }
 
-    public function history(int $institutionId): array
+    public function history(int $institutionId, ?string $shootId = null): array
     {
-        $items = array_values(array_filter($this->items, static fn(InstitutionArchive $item): bool => $item->institutionId === $institutionId));
+        $items = array_values(array_filter($this->items, static fn(InstitutionArchive $item): bool => $item->institutionId === $institutionId && $item->shootId === $shootId));
         usort($items, static fn(InstitutionArchive $a, InstitutionArchive $b): int => $a->number <=> $b->number);
 
         return $items;
@@ -220,7 +221,7 @@ final class InMemoryInstitutionArchives implements InstitutionArchiveRepositoryI
         return $this->requests[$actorId . ':' . $keyHash] ?? null;
     }
 
-    private function remember(InstitutionArchiveRequest $request, string $archiveId): void
+    public function remember(InstitutionArchiveRequest $request, string $archiveId): void
     {
         if ($this->failRemember) {
             throw new ProductionStorageException('Injected request persistence failure.');

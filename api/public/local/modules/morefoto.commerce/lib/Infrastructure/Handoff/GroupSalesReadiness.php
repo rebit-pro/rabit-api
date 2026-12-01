@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Morefoto\Commerce\Infrastructure\Handoff;
 
 use Morefoto\Commerce\Application\Conditions\Service\ConditionsProducts;
+use Morefoto\Commerce\Domain\Catalog\Enum\ProductKind;
 use Morefoto\Commerce\Domain\Catalog\Repository\CatalogRepository;
 use Morefoto\Commerce\Domain\Conditions\Repository\SalesConditionsRepository;
 use Rebit\Share\Contracts\Commerce\Dto\SalesReadinessOutputDto;
@@ -37,10 +38,12 @@ final readonly class GroupSalesReadiness implements GroupSalesReadinessInterface
                 ? $globalProducts ??= $this->products->read($this->conditions->globalProducts())
                 : $this->products->read($this->conditions->groupProducts($id));
             $active = 0;
+            $hasPrint = false;
             $effective = [];
             foreach ($products as $product) {
                 if ($product->active && 0 <= $product->price) {
                     ++$active;
+                    $hasPrint = $hasPrint || ProductKind::PHYSICAL === $product->kind;
                 }
                 $effective[] = [$product->id, $product->kind->value, $product->price, $product->staffDiscount, $product->active];
             }
@@ -52,7 +55,7 @@ final readonly class GroupSalesReadiness implements GroupSalesReadinessInterface
                 (int)(null === $group || $inherit ? $global['GIFT_THRESHOLD'] : $group['GIFT_THRESHOLD']),
                 (int)(null === $group || $inherit ? $global['GIFT_FOR_STAFF'] : $group['GIFT_FOR_STAFF']),
                 $effective,
-            ], JSON_THROW_ON_ERROR)));
+            ], JSON_THROW_ON_ERROR)), $hasPrint);
         }
 
         return $result;

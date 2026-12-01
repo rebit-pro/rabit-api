@@ -19,5 +19,6 @@ final readonly class NewInstitutionArchive
         public int $files,
         public int $prints,
         public \DateTimeImmutable $createdAt,
+        public ?string $shootId = null,
     ) {}
 }

@@ -67,20 +67,20 @@ final readonly class BitrixInstitutionArchiveRepository implements InstitutionAr
 
     private function insert(NewInstitutionArchive $archive): InstitutionArchive
     {
-        $where = 'INSTITUTION_ID=' . $archive->institutionId . ' AND KIND=' . $this->text($archive->kind) . ' AND FINGERPRINT=' . $this->text($archive->fingerprint);
-        $existing = $this->many($where . ' LIMIT 1')[0] ?? null;
+        $where = $this->scopeWhere($archive->institutionId, $archive->shootId);
+        $existing = $this->many($where . ' AND KIND=' . $this->text($archive->kind) . ' AND FINGERPRINT=' . $this->text($archive->fingerprint) . ' LIMIT 1')[0] ?? null;
         if (null !== $existing) {
             return $existing;
         }
-        $row = $this->query('SELECT COALESCE(MAX(VERSION_NO),0)+1 AS NEXT_NO FROM mf_production_institution_archive WHERE INSTITUTION_ID=' . $archive->institutionId)->fetch();
+        $row = $this->query('SELECT COALESCE(MAX(VERSION_NO),0)+1 AS NEXT_NO FROM mf_production_institution_archive WHERE ' . $where)->fetch();
         $number = false === $row ? 1 : (int)$row['NEXT_NO'];
         $snapshot = json_encode(array_map(static fn(InstitutionArchiveGroup $group): array => [
             'id' => $group->id, 'name' => $group->name, 'deadline' => $group->deadline,
             'sources' => $group->sourceVersionIds, 'entries' => $group->entries,
         ], $archive->groups), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $this->execute('INSERT INTO mf_production_institution_archive(PUBLIC_ID,INSTITUTION_ID,INSTITUTION_PUBLIC_ID,VERSION_NO,KIND,FINGERPRINT,SNAPSHOT,
+        $this->execute('INSERT INTO mf_production_institution_archive(PUBLIC_ID,INSTITUTION_ID,INSTITUTION_PUBLIC_ID,SHOOT_PUBLIC_ID,VERSION_NO,KIND,FINGERPRINT,SNAPSHOT,
             LINES_COUNT,FILES_COUNT,PRINTS_COUNT,STATUS,CREATED_AT) VALUES(' . implode(',', [
-            $this->text($archive->publicId), $archive->institutionId, $this->text($archive->institutionPublicId), $number,
+            $this->text($archive->publicId), $archive->institutionId, $this->text($archive->institutionPublicId), $this->text($archive->shootId ?? ''), $number,
             $this->text($archive->kind), $this->text($archive->fingerprint), $this->text($snapshot),
             $archive->lines, $archive->files, $archive->prints, $this->text(0 === $archive->lines ? 'empty' : 'pending'), $this->moment($archive->createdAt),
         ]) . ')');
@@ -93,9 +93,14 @@ final readonly class BitrixInstitutionArchiveRepository implements InstitutionAr
         return $this->many('PUBLIC_ID=' . $this->text($id) . ' LIMIT 1')[0] ?? null;
     }
 
-    public function history(int $institutionId): array
+    public function history(int $institutionId, ?string $shootId = null): array
     {
-        return $this->many('INSTITUTION_ID=' . $institutionId . ' ORDER BY VERSION_NO');
+        return $this->many($this->scopeWhere($institutionId, $shootId) . ' ORDER BY VERSION_NO');
+    }
+
+    private function scopeWhere(int $institutionId, ?string $shootId): string
+    {
+        return 'INSTITUTION_ID=' . $institutionId . ' AND SHOOT_PUBLIC_ID=' . $this->text($shootId ?? '');
     }
 
     public function planningError(int $institutionId): ?string
@@ -176,7 +181,7 @@ final readonly class BitrixInstitutionArchiveRepository implements InstitutionAr
         return false === $row ? null : ['request' => (string)$row['REQUEST_HASH'], 'archiveId' => (string)$row['ARCHIVE_PUBLIC_ID']];
     }
 
-    private function remember(InstitutionArchiveRequest $request, string $archiveId): void
+    public function remember(InstitutionArchiveRequest $request, string $archiveId): void
     {
         if (1 !== $this->execute('INSERT INTO mf_production_institution_request(ACTOR_ID,KEY_HASH,REQUEST_HASH,ARCHIVE_PUBLIC_ID) VALUES('
             . $request->actorId . ',' . $this->text($request->keyHash) . ',' . $this->text($request->requestHash) . ',' . $this->text($archiveId) . ')')) {
@@ -264,6 +269,7 @@ final readonly class BitrixInstitutionArchiveRepository implements InstitutionAr
             readyAt: null === $row['READY_UTC'] ? null : new \DateTimeImmutable((string)$row['READY_UTC'], new \DateTimeZone('UTC')),
             firstReadyAt: null === $row['FIRST_READY_UTC'] ? null : new \DateTimeImmutable((string)$row['FIRST_READY_UTC'], new \DateTimeZone('UTC')),
             expiresAt: null === $row['EXPIRES_UTC'] ? null : new \DateTimeImmutable((string)$row['EXPIRES_UTC'], new \DateTimeZone('UTC')),
+            shootId: '' === $row['SHOOT_PUBLIC_ID'] ? null : (string)$row['SHOOT_PUBLIC_ID'],
         );
     }
 

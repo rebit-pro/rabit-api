@@ -12,6 +12,7 @@ defineProps<{
   canManage: boolean;
   busy: string;
   featured: boolean;
+  shoot: boolean;
 }>();
 const emit = defineEmits<{ download: []; manifest: []; renew: [] }>();
 const tone = {
@@ -52,7 +53,7 @@ const status = {
     <p v-if="version.status === 'ready'" class="mf-muted">Файл доступен до {{ formatMoment(version.expiresAt) }}.</p>
     <p v-if="version.status === 'expired'" class="mf-muted">Состав сохранён. Организатор может собрать тот же архив заново.</p>
     <p v-if="version.status === 'failed'" class="institution-archive-version__error" role="status">
-      {{ institutionArchiveError(version.error) ?? versionErrorText(version.error) }}
+      {{ institutionArchiveError(version.error, shoot) ?? versionErrorText(version.error) }}
     </p>
     <div class="mf-actions">
       <v-btn

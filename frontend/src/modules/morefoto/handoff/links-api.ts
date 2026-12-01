@@ -24,6 +24,8 @@ export interface LiveLinkItem {
   deliveryAt: string | null;
   photoCount: number;
   childCount: number;
+  /** Признак печатной продукции в списке групп. */
+  hasPrintProducts?: boolean;
   /** D4: start of the markup correction that pauses the sales; null while the group sells normally. */
   markupCorrectionAt: string | null;
   openingStatus?: LinkGroup['openingStatus'];
@@ -75,7 +77,7 @@ const key = (value: string) => value.replace(/-/g, '');
 const path = (groupId: string) => '/api/v1/groups/' + encodeURIComponent(groupId);
 
 export const linksApi = {
-  async list(page = 1, filters: { state?: LiveLinkItem['state']; pageSize?: number } = {}): Promise<LinkPage> {
+  async list(page = 1, filters: { state?: LiveLinkItem['state']; shootId?: string; pageSize?: number } = {}): Promise<LinkPage> {
     const response = await api.get<{
       data: { items: LiveLinkItem[] };
       meta: LinkPage['meta'];
@@ -83,6 +85,7 @@ export const linksApi = {
       params: {
         page,
         pageSize: filters.pageSize ?? 100,
+        shootId: filters.shootId,
         ...(filters.state ? { state: filters.state } : {})
       },
       unwrapEnvelope: false
@@ -117,6 +120,21 @@ export const linksApi = {
   async detail(groupId: string): Promise<LiveLinkDetail> {
     return (await api.get<LiveLinkDetail>(path(groupId) + '/link')).data;
   },
+  async correct(
+    command: Pick<LinkCommand, 'groupId' | 'revision' | 'signature' | 'sentAt' | 'reason' | 'confirmed' | 'requestId'>
+  ): Promise<void> {
+    await api.post(
+      path(command.groupId) + '/link-date-corrections',
+      {
+        revision: command.revision,
+        signature: command.signature,
+        sentAt: serverMoment(command.sentAt),
+        confirmed: command.confirmed,
+        reason: command.reason.trim()
+      },
+      { headers: { 'Idempotency-Key': key(command.requestId) } }
+    );
+  },
   async save(command: LinkCommand): Promise<void> {
     const config = { headers: { 'Idempotency-Key': key(command.requestId) } };
     const base = { revision: command.revision, signature: command.signature };
@@ -135,16 +153,7 @@ export const linksApi = {
     } else if (command.action === 'transmit' || command.action === 'manual') {
       await linksApi.delivery(command, command.action === 'manual', serverMoment(command.sentAt));
     } else {
-      await api.post(
-        path(command.groupId) + '/link-date-corrections',
-        {
-          ...base,
-          sentAt: serverMoment(command.sentAt),
-          confirmed: command.confirmed,
-          reason: command.reason.trim()
-        },
-        config
-      );
+      await linksApi.correct(command);
     }
   }
 };
@@ -184,6 +193,7 @@ export function toLinkGroup(item: LiveLinkItem, detail?: LiveLinkDetail): LinkGr
     closesAt: item.closesAt,
     digitalSalesUntil: item.digitalSalesUntil,
     deliveryAt: item.deliveryAt,
+    hasPrintProducts: item.hasPrintProducts === true,
     signature: item.signature,
     prepared: item.prepared,
     problems: item.problems,

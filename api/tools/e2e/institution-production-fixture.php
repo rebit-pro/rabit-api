@@ -91,7 +91,7 @@ function institutionProductionFixture(string $action, string $sourceGroup): arra
 
         return ['scheduled' => $result->scheduled, 'built' => $result->built, 'failed' => $result->failed];
     }
-    if ('institution-add-open' === $action) {
+    if (in_array($action, ['institution-add-open', 'institution-add-open-with-calendar'], true)) {
         $source = $db->query('SELECT * FROM b_hlbd_mf_shoot WHERE ID=' . (int)$state['shootNativeId'])->fetchRaw();
         $newShoot = $uuid();
         $newNative = $clone('b_hlbd_mf_shoot', $source, ['UF_PUBLIC_ID' => $newShoot, 'UF_NAME' => 'Новая съёмка архива']);
@@ -102,6 +102,18 @@ function institutionProductionFixture(string $action, string $sourceGroup): arra
         $state['newGroup'] = ['id' => $id, 'nativeId' => $native];
         $state['newShootId'] = $newShoot;
         $state['newShootNativeId'] = $newNative;
+        unset($state['calendarGroup'], $state['closedCalendarGroup']);
+        if ('institution-add-open-with-calendar' === $action) {
+            $second = $uuid();
+            $secondNative = $clone('b_hlbd_mf_group', $group, [
+                'UF_PUBLIC_ID' => $second, 'UF_SHOOT_ID' => $newNative, 'UF_NAME' => 'Параллельная группа',
+                'UF_CLOSES_AT' => gmdate('Y-m-d H:i:s', time() + 2 * 86400),
+            ]);
+            $state['calendarGroup'] = ['id' => $second, 'nativeId' => $secondNative];
+            $closed = $uuid();
+            $clone('b_hlbd_mf_group', $group, ['UF_PUBLIC_ID' => $closed, 'UF_SHOOT_ID' => $newNative, 'UF_NAME' => 'Закрытая группа']);
+            $state['closedCalendarGroup'] = $closed;
+        }
         $state['orderIds'][] = institutionPrintOrder($state, $state['newGroup'], $clone, $uuid, $text);
         file_put_contents($statePath, json_encode($state, JSON_THROW_ON_ERROR));
 
@@ -114,7 +126,11 @@ function institutionProductionFixture(string $action, string $sourceGroup): arra
         return $state;
     }
     if ('institution-close-new' === $action) {
-        $db->queryExecute('UPDATE b_hlbd_mf_group SET UF_CLOSES_AT=' . $text(gmdate('Y-m-d H:i:s', time() - 7200)) . ' WHERE ID=' . (int)$state['newGroup']['nativeId']);
+        $ids = [(int)$state['newGroup']['nativeId']];
+        if (isset($state['calendarGroup'])) {
+            $ids[] = (int)$state['calendarGroup']['nativeId'];
+        }
+        $db->queryExecute('UPDATE b_hlbd_mf_group SET UF_CLOSES_AT=' . $text(gmdate('Y-m-d H:i:s', time() - 7200)) . ' WHERE ID IN (' . implode(',', $ids) . ')');
 
         return ['closed' => true];
     }

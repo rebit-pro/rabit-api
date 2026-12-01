@@ -16,7 +16,7 @@ use Rebit\Share\Shared\Exception\HttpException;
 
 /**
  * Выдаёт браузеру краткую подписанную ссылку на ZIP без переноса большого файла через память JavaScript.
- * При получении байтов повторно проверяет текущую роль и учреждение сотрудника, срок, поколение и наличие файла.
+ * При скачивании повторно проверяет права на учреждение или съёмку, срок, поколение и наличие файла.
  */
 final readonly class DownloadInstitutionArchiveUseCase
 {
@@ -58,9 +58,11 @@ final readonly class DownloadInstitutionArchiveUseCase
         }
         $this->ready($archive);
 
+        $name = null === $archive->shootId ? 'institution-print-' : 'shoot-print-';
+
         return new ProtectedFileOutputDto(
             internalUri: $this->storage->uri((string)$archive->archivePath),
-            filename: 'institution-print-' . substr($archive->institutionPublicId, 0, 8) . '-v' . $archive->number . '.zip',
+            filename: $name . substr($archive->shootId ?? $archive->institutionPublicId, 0, 8) . '-v' . $archive->number . '.zip',
             mimeType: 'application/zip',
             bytes: (int)$archive->bytes,
         );

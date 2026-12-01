@@ -11,6 +11,9 @@ use Morefoto\Production\Presentation\Controller\InstitutionArchiveContentControl
 return static function(RoutingConfigurator $routes): void {
     $routes->get('/api/v1/institutions/{institution_id}/production', [InstitutionProductionController::class, 'institutionAction']);
     $routes->post('/api/v1/institutions/{institution_id}/production/supplements', [InstitutionProductionController::class, 'supplementAction']);
+    $routes->get('/api/v1/shoots/{shoot_id}/production', [InstitutionProductionController::class, 'shootAction']);
+    $routes->post('/api/v1/shoots/{shoot_id}/production/archives', [InstitutionProductionController::class, 'prepareShootAction']);
+    $routes->post('/api/v1/shoots/{shoot_id}/production/supplements', [InstitutionProductionController::class, 'shootSupplementAction']);
     $routes->post('/api/v1/production/institution-archives/{archive_id}/renewal', [InstitutionProductionController::class, 'renewalAction']);
     $routes->post('/api/v1/production/institution-archives/{archive_id}/download', [InstitutionProductionController::class, 'downloadAction']);
     $routes->get('/api/v1/production/institution-archives/{archive_id}/export', [InstitutionProductionController::class, 'exportAction']);

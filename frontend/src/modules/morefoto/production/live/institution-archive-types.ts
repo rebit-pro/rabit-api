@@ -1,5 +1,10 @@
 import type { VersionStatus } from './archive-types';
 
+export interface PrintArchiveTarget {
+  id: string;
+  type: 'institution' | 'shoot';
+}
+
 export interface InstitutionArchiveVersion {
   id: string;
   number: number;
@@ -20,7 +25,7 @@ export interface InstitutionArchiveVersion {
 export interface InstitutionPrintArchive {
   institutionId: string;
   institutionName: string;
-  state: 'open' | 'scheduled' | VersionStatus;
+  state: 'open' | 'scheduled' | 'available' | VersionStatus;
   canManage: boolean;
   buildFrom: string | null;
   outsideLines: number;

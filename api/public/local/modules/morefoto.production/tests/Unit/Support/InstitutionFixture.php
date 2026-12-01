@@ -20,6 +20,7 @@ use Morefoto\Production\Application\Institution\UseCase\RenewInstitutionArchiveU
 use Morefoto\Production\Application\Institution\UseCase\RunInstitutionProductionUseCase;
 use Morefoto\Production\Domain\Archive\Service\ArchiveLayout;
 use Morefoto\Production\Domain\Archive\Service\ArchivePolicy;
+use Morefoto\Production\Domain\Institution\ValueObject\PrintArchiveTarget;
 use Morefoto\Production\Infrastructure\File\CsvManifestWriter;
 use Morefoto\Production\Infrastructure\File\ZipArchiveWriter;
 use Morefoto\Production\Infrastructure\Id\ProductionIdGenerator;
@@ -27,10 +28,13 @@ use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryItemOutputDto;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryPageOutputDto;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectoryQueryInputDto;
 use Rebit\Share\Contracts\Organization\Dto\GroupDirectorySummaryOutputDto;
+use Rebit\Share\Contracts\Organization\Dto\MediaScopeOutputDto;
 use Rebit\Share\Contracts\Organization\Dto\PrintInstitutionOutputDto;
 use Rebit\Share\Contracts\Organization\GroupDirectoryInterface;
+use Rebit\Share\Contracts\Organization\MediaScopeInterface;
 use Rebit\Share\Contracts\Organization\PrintInstitutionDirectoryInterface;
 use Rebit\Share\Infrastructure\File\AtomicZipWriter;
+use Rebit\Share\Shared\Exception\HttpException;
 
 /** Настоящие правила L1, исходные файлы и ZIP; внешние поставщики и хранилище метаданных изолированы. */
 final class InstitutionFixture implements GroupDirectoryInterface
@@ -39,6 +43,7 @@ final class InstitutionFixture implements GroupDirectoryInterface
     public ProductionFixture $base;
     public InMemoryInstitutionArchives $archives;
     public PrintInstitutionDirectoryInterface $institutions;
+    public MediaScopeInterface $shoots;
     public InstitutionGroups $groups;
     public InstitutionSnapshot $snapshot;
     public InstitutionArchiveAccess $access;
@@ -59,8 +64,36 @@ final class InstitutionFixture implements GroupDirectoryInterface
                 return 7 > $nativeId ? [$this->find(InstitutionFixture::INSTITUTION)] : [];
             }
         };
+        $this->shoots = new class($this->base) implements MediaScopeInterface {
+            public function __construct(private readonly ProductionFixture $base) {}
+
+            public function resolve(string $shootId, ?string $groupId = null): MediaScopeOutputDto
+            {
+                foreach ($this->base->groups as $group) {
+                    if ($shootId === $group->shootId) {
+                        return new MediaScopeOutputDto(
+                            institutionId: $group->institutionNativeId,
+                            shootId: $group->shootNativeId,
+                            shootPublicId: $shootId,
+                            groupId: null,
+                            groupPublicId: null,
+                            groupEditable: false,
+                            institutionPublicId: $group->institutionId,
+                            shootName: $group->shootName,
+                            institutionName: $group->institutionName,
+                        );
+                    }
+                }
+                throw new HttpException('SHOOT_NOT_FOUND', 404);
+            }
+
+            public function groups(string $shootId): array
+            {
+                throw new \LogicException('Not used.');
+            }
+        };
         $this->groups = new InstitutionGroups($this, new ArchivePolicy());
-        $this->access = new InstitutionArchiveAccess($this->base, $this->institutions, $this->archives);
+        $this->access = new InstitutionArchiveAccess($this->base, $this->institutions, $this->archives, $this->shoots);
         $this->view = new InstitutionArchiveView($this->base->storage(), $this->base);
         $snapshot = new VersionSnapshot($this->base->archives, $this->base, new ArchiveLayout(), $this->base->storage(), new ProductionIdGenerator(), $this->base);
         $this->snapshot = new InstitutionSnapshot($this->archives, $this->base->archives, $snapshot, $this->groups, new ArchiveLayout(), $this->base, new ProductionIdGenerator(), $this->base);
@@ -85,6 +118,11 @@ final class InstitutionFixture implements GroupDirectoryInterface
     public function run(): RunInstitutionProductionUseCase
     {
         return new RunInstitutionProductionUseCase($this->archives, $this->institutions, $this->snapshot, $this->builder(), $this->base->storage(), $this->base);
+    }
+
+    public function target(): PrintArchiveTarget
+    {
+        return new PrintArchiveTarget(7, self::INSTITUTION, 'Солнышко');
     }
 
     public function get(): GetInstitutionProductionUseCase
@@ -114,7 +152,8 @@ final class InstitutionFixture implements GroupDirectoryInterface
 
     public function page(GroupDirectoryQueryInputDto $query): GroupDirectoryPageOutputDto
     {
-        $items = array_values(array_filter($this->base->groups, static fn(GroupDirectoryItemOutputDto $group): bool => $group->institutionId === $query->institutionId));
+        $items = array_values(array_filter($this->base->groups, static fn(GroupDirectoryItemOutputDto $group): bool => $group->institutionId === $query->institutionId
+            && (null === $query->shootId || $group->shootId === $query->shootId)));
 
         return new GroupDirectoryPageOutputDto(array_slice($items, ($query->page - 1) * $query->pageSize, $query->pageSize), count($items));
     }

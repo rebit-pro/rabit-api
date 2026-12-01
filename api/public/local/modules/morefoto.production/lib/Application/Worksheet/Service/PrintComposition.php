@@ -96,6 +96,9 @@ final readonly class PrintComposition implements PrintCompositionInterface
             }
         } elseif ('institution' === $type) {
             $archive = $this->institutions->archive($actorId, $id);
+            if (null !== $archive->shootId) {
+                throw new HttpException('VERSION_NOT_FOUND', 404);
+            }
             if (self::MAX_LINES < $archive->lines) {
                 throw new HttpException('WORKSHEET_TOO_LARGE', 422);
             }

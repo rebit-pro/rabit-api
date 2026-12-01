@@ -33,5 +33,6 @@ final readonly class InstitutionArchive
         public ?\DateTimeImmutable $readyAt,
         public ?\DateTimeImmutable $firstReadyAt,
         public ?\DateTimeImmutable $expiresAt,
+        public ?string $shootId = null,
     ) {}
 }

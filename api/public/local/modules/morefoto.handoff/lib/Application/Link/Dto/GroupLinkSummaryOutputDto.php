@@ -28,6 +28,7 @@ final readonly class GroupLinkSummaryOutputDto
         public int $photoCount,
         public int $childCount,
         public ?string $markupCorrectionAt,
+        public bool $hasPrintProducts,
         public ?string $curatorName = null,
         public ?string $openingStatus = null,
         public ?string $scheduledOpenAt = null,

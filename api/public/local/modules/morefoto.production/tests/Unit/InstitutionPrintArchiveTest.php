@@ -10,6 +10,7 @@ use Morefoto\Production\Application\Archive\Contract\ProductionAccessInterface;
 use Morefoto\Production\Application\Archive\Dto\ProductionScopeOutputDto;
 use Morefoto\Production\Application\Institution\Service\InstitutionArchiveAccess;
 use Morefoto\Production\Application\Institution\UseCase\DownloadInstitutionArchiveUseCase;
+use Morefoto\Production\Application\Institution\UseCase\PrepareShootArchiveUseCase;
 use Morefoto\Production\Domain\Archive\Enum\VersionStatusEnum;
 use Morefoto\Production\Domain\Archive\Exception\ProductionStorageException;
 use Morefoto\Production\Domain\Institution\ValueObject\InstitutionArchive;
@@ -95,6 +96,62 @@ final class InstitutionPrintArchiveTest extends TestCase
         self::assertSame(2, $supplement->prints);
         self::assertCount(2, $f->archives->history(7));
         self::assertCount(1, $f->snapshot->lines($f->archives->find($supplement->id) ?? throw new \LogicException()));
+    }
+
+    public function testShootArchiveKeepsItsOwnScopeAndRecoversAnIdenticalRequest(): void
+    {
+        $f = $this->fixture();
+        $shootId = ProductionFixture::SHOOT;
+        $anotherShoot = '55555555-5555-4555-8555-555555555555';
+        $f->base->group(ProductionFixture::OTHER_GROUP, 2, 7, '2026-10-15 10:00:00', $anotherShoot);
+        $useCase = new PrepareShootArchiveUseCase($f->access, $f->snapshot, $f->view);
+        $key = 'shoot-full-request-001';
+
+        self::assertSame('available', $f->get()->shoot(1, $shootId)->state);
+        self::assertSame('open', $f->get()->execute(1, InstitutionFixture::INSTITUTION)->state);
+        $this->rejected(fn() => $useCase->execute(2, $shootId, $key), 'FORBIDDEN');
+        $this->rejected(fn() => $f->get()->shoot(3, $shootId), 'SHOOT_NOT_FOUND');
+
+        $version = $useCase->execute(1, $shootId, $key);
+        self::assertSame(1, $version->number);
+        self::assertSame('pending', $version->status);
+        self::assertSame($version->id, $useCase->execute(1, $shootId, 'shoot-full-request-002')->id);
+        $this->rejected(fn() => $useCase->execute(1, $anotherShoot, $key), 'IDEMPOTENCY_CONFLICT');
+        self::assertCount(0, $f->archives->history(7));
+        self::assertCount(1, $f->archives->history(7, $shootId));
+        self::assertSame(1, $f->run()->execute(20)->built);
+        $saved = $this->saved($f, $version->id);
+        self::assertSame([ProductionFixture::GROUP], array_column($saved->groups, 'id'));
+        self::assertStringStartsWith('Осень/Звёздочки/', $f->snapshot->lines($saved)[0]->entry);
+        $file = $f->download()->open($f->download()->link(2, $saved->publicId)->ticket);
+        self::assertSame('shoot-print-44444444-v1.zip', $file->filename);
+
+        $f->base->paidLine(ProductionFixture::GROUP, 'new-shoot-line', 'A002', 'print-10', '10x15', 2);
+        $supplement = $f->supplement()->shoot(1, $shootId, 'shoot-supplement-request');
+        self::assertSame(['supplement', 2, 2], [$supplement->kind, $supplement->number, $supplement->prints]);
+        self::assertCount(0, $f->archives->history(7));
+    }
+
+    public function testShootSupplementIncludesPrintAlreadyCapturedForTheInstitution(): void
+    {
+        $f = $this->fixture();
+        $shootId = ProductionFixture::SHOOT;
+        $prepare = new PrepareShootArchiveUseCase($f->access, $f->snapshot, $f->view);
+        $prepare->execute(1, $shootId, 'shoot-full-request-001');
+        self::assertSame(2, $f->run()->execute(20)->built);
+        self::assertSame(0, $f->get()->shoot(1, $shootId)->outsideLines);
+
+        $f->base->paidLine(ProductionFixture::GROUP, 'new-shoot-line', 'A002', 'print-10', '10x15', 2);
+        $institution = $f->supplement()->execute(1, InstitutionFixture::INSTITUTION, 'institution-supplement-001');
+        self::assertSame(0, $f->get()->execute(1, InstitutionFixture::INSTITUTION)->outsideLines);
+        self::assertSame(1, $f->get()->shoot(1, $shootId)->outsideLines);
+
+        $shoot = $f->supplement()->shoot(1, $shootId, 'shoot-supplement-001');
+        self::assertSame(2, $shoot->prints);
+        $group = $this->saved($f, $shoot->id)->groups[0];
+        self::assertSame(['new-shoot-line'], array_keys($group->entries));
+        self::assertSame($this->saved($f, $institution->id)->groups[0]->sourceVersionIds, $group->sourceVersionIds);
+        self::assertSame(0, $f->get()->shoot(1, $shootId)->outsideLines);
     }
 
     public function testAllHistoricalGroupsWaitForTheLastPrintDeadlineAndTheHour(): void
@@ -248,7 +305,7 @@ final class InstitutionPrintArchiveTest extends TestCase
                 return $this->revoked ? new ProductionScopeOutputDto('curator', [], false) : $this->base->scope($actorId);
             }
         };
-        $download = new DownloadInstitutionArchiveUseCase(new InstitutionArchiveAccess($roles, $f->institutions, $f->archives), $f->base->links, $f->base->storage(), $f->base);
+        $download = new DownloadInstitutionArchiveUseCase(new InstitutionArchiveAccess($roles, $f->institutions, $f->archives, $f->shoots), $f->base->links, $f->base->storage(), $f->base);
         $ticket = $download->link(2, $archive->publicId)->ticket;
         self::assertSame($archive->bytes, $download->open($ticket)->bytes);
         $roles->revoked = true;
@@ -287,7 +344,7 @@ final class InstitutionPrintArchiveTest extends TestCase
     public function testScopeIsCheckedAgainAfterZipWriteAndNoPartialFileIsPublished(): void
     {
         $f = $this->fixture();
-        $archive = $f->snapshot->capture($f->institutions->find(InstitutionFixture::INSTITUTION));
+        $archive = $f->snapshot->capture($f->target());
         self::assertNotNull($archive);
         $writer = $this->createStub(ArchiveWriterInterface::class);
         $writer->method('write')->willReturnCallback(static function(array $files, string $csv, string $path) use ($f): int {
@@ -304,7 +361,7 @@ final class InstitutionPrintArchiveTest extends TestCase
     public function testRenewalCannotSkipTheFullScopeBeforeTheFirstSuccessfulPublication(): void
     {
         $f = $this->fixture();
-        $archive = $f->snapshot->capture($f->institutions->find(InstitutionFixture::INSTITUTION));
+        $archive = $f->snapshot->capture($f->target());
         self::assertNotNull($archive);
         $f->base->group(ProductionFixture::OTHER_GROUP, 2, 7, '2026-12-15 08:00:00');
         $f->base->paidLine(ProductionFixture::OTHER_GROUP, 'new-shoot', 'B001', 'print-10', '10x15', 2);
@@ -333,7 +390,7 @@ final class InstitutionPrintArchiveTest extends TestCase
     public function testInterruptedExhaustedLeaseBecomesFailedAndCanBeRenewed(): void
     {
         $f = $this->fixture();
-        $archive = $f->snapshot->capture($f->institutions->find(InstitutionFixture::INSTITUTION));
+        $archive = $f->snapshot->capture($f->target());
         self::assertNotNull($archive);
         for ($attempt = 1; $attempt <= 5; ++$attempt) {
             $owner = sprintf('eeeeeeee-eeee-4eee-8eee-%012d', $attempt);
@@ -406,7 +463,7 @@ final class InstitutionPrintArchiveTest extends TestCase
     public function testExpiredWorkerCannotPublishOrOverwriteTheNextLease(): void
     {
         $f = $this->fixture();
-        $archive = $f->snapshot->capture($f->institutions->find(InstitutionFixture::INSTITUTION));
+        $archive = $f->snapshot->capture($f->target());
         self::assertNotNull($archive);
         $other = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
         $writer = $this->createStub(ArchiveWriterInterface::class);
