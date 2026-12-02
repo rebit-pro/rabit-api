@@ -2,9 +2,9 @@
 
 ## Точка продолжения
 
-- Worktree `/home/user/rabit-api-worktrees/ops-buyer-guide-sbp`, ветка `codex/ops-buyer-guide-sbp`. HEAD, merge-base и проверенный `origin/main` совпадают на `bdaf0e1e947947fa3ebadd6b8fbbffed411e6939`. Изменения #253 не пересекаются с файлами задачи. Связана открытая задача #193. PR для новой ветки отсутствует.
-- BG-01…06 прошли. Следующий шаг — оформить проверенный коммит и открыть PR в `main`.
-- Рабочее дерево содержит тексты в `GalleryHeader.vue`, короткой и подробной инструкциях и FAQ, четыре WebP и `og.jpg`. План и журнал — новые файлы.
+- Worktree `/home/user/rabit-api-worktrees/ops-buyer-guide-sbp`, ветка `codex/ops-buyer-guide-sbp`. Коммит изменений `a04d2c1b747031c6d6416ada20ee115eeadffea8`, проверенная база `main` `bdaf0e1e947947fa3ebadd6b8fbbffed411e6939`. Связана задача #193. [PR #254](https://github.com/rebit-pro/rabit-api/pull/254).
+- BG-01…06 прошли. Следующий шаг — сверить опубликованный SHA и слить PR в `main`.
+- Подсказка галереи, три HTML-страницы, четыре WebP, превью и документы задачи включены в коммит изменений. Вслед за ним записан номер PR.
 
 ## 02.12.2026, МСК
 
@@ -39,5 +39,6 @@
 - PHP lint, PHPStan, PHPUnit (1459 тестов, 54025 утверждений) и проверка Notification на MySQL/RabbitMQ прошли. Группы Chromium A и B запущены на отдельных БД. Визуальная проверка production-сборки на 390 и 1280 px и локальный `bash /tmp/rabit-buyer-guide-sbp.40ewPH/smoke-review-nginx.sh` прошли. Снимки и лог в `api/var/e2e/rabit-e2e-6b1ee0aaf1ec/guide-visual/`.
 - BG-05, первый прогон `rabit-e2e-6b1ee0aaf1ec` — BLOCKED на уровне процесса. Терминальная сессия завершилась с кодом 143 во время обеих групп Chromium, в отчёте нет результатов групп. `make e2e-down E2E_STATE=api/var/e2e/rabit-e2e-6b1ee0aaf1ec/state.json` — PASS, ресурсы этого запуска удалены. Повтор полного гейта из того же дерева запущен отдельным процессом с тем же образом и параметрами, лог `/tmp/rabit-buyer-guide-sbp.40ewPH/merge-gate-retry.log`.
 - Повтор `rabit-e2e-7a9438235826` прошёл PHP и frontend и выполняет обе браузерные группы на свежих БД. В группе B уже прошли E4 на desktop/mobile и KK-T01/KK-T06 через HTTP. Снимки галереи просмотрены, доказательство в `api/var/e2e/rabit-e2e-7a9438235826/b/b/gallery-visual-review.png`.
-- BG-05 — PASS. `make test-e2e` с параметрами выше, прогон `rabit-e2e-7a9438235826`, код 0. Прошли группы A 85 и B 86, в обеих ноль пропусков, падений и нестабильных тестов. Прошли 22 сверки MySQL после браузера и интеграционная проверка Notification. Включён тестовый магазин ЮKassa. Время 667,4 с, состояния обоих стендов очищены. [Отчёт](/home/user/rabit-api-worktrees/ops-buyer-guide-sbp/api/var/e2e/rabit-e2e-7a9438235826/state.json).
+- BG-05 — PASS. `make test-e2e` с параметрами выше, прогон `rabit-e2e-7a9438235826`, код 0. Прошли группы A 85 и B 86, в обеих ноль пропусков, падений и нестабильных тестов. Прошли 22 сверки MySQL после браузера и интеграционная проверка Notification. Включён тестовый магазин ЮKassa. Время 667,4 с, состояния обоих стендов очищены. Локальный отчёт `api/var/e2e/rabit-e2e-7a9438235826/state.json`.
 - PHPStan, PHP lint и PHPUnit 1459/54025, 140 UI-тестов, 255 commerce-тестов, два typecheck, линтеры и сборка прошли. `git diff --check HEAD` и сверка SHA-256 frontend — PASS. `gh api repos/rebit-pro/rabit-api/branches/main --jq .commit.sha` подтвердил проверенную базу `bdaf0e1` перед коммитом.
+- Коммит `a04d2c1b` опубликован в ветке. `gh pr view 254` подтвердил открытый PR в `main` без конфликтов. Перед добавлением номера PR `gh api repos/rebit-pro/rabit-api/branches/main --jq .commit.sha` подтвердил `bdaf0e1`. Обновление журнала сохраняет проверенный diff frontend.
