@@ -41,7 +41,7 @@ const remaining = computed(() => {
         {{
           gallery.state === 'preparing' || gallery.state === 'scheduled'
             ? 'Фотографии появятся на этой странице, как только их подготовят.'
-            : 'Выберите код ребёнка и откройте понравившийся кадр.'
+            : 'Найдите своего ребёнка на фотографиях и откройте понравившийся кадр.'
         }}
       </p>
       <BuyerGuideLink class="gallery-heading__guide" label="Как купить фото — 6 шагов" prominent />
